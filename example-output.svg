@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="744" height="424" viewBox="0 0 744 424" role="img" aria-labelledby="title">
+  <title id="title">Output of npx fta-cli src in the Redux repository</title>
+  <style>
+    text { font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; fill: #e6edf3; white-space: pre; }
+    .head { font-weight: 600; }
+    .dim { fill: #9198a1; font-weight: 400; }
+    .prompt { fill: #58a6ff; }
+  </style>
+  <rect x="0.5" y="0.5" width="743" height="423" rx="10" fill="#0d1117" stroke="#30363d"/>
+  <path d="M1 38V10.5A9.5 9.5 0 0 1 10.5 1H733.5A9.5 9.5 0 0 1 743 10.5V38Z" fill="#161b22"/>
+  <path d="M1 38.5H743" stroke="#30363d"/>
+  <g fill="#484f58"><circle cx="22" cy="20" r="6"/><circle cx="42" cy="20" r="6"/><circle cx="62" cy="20" r="6"/></g>
+  <text x="24" y="70"><tspan class="prompt">$</tspan> npx fta-cli src</text>
+  <text class="head" x="24" y="110">File</text>
+  <text class="head" x="228" y="110">Num. lines</text>
+  <text class="head" x="340" y="110">FTA Score <tspan class="dim">(Lower is better)</tspan></text>
+  <text class="head" x="592" y="110">Assessment</text>
+  <path d="M24 122.5H720" stroke="#484f58"/>
+  <text x="24" y="145">createStore.ts</text><text x="228" y="145">256</text><text x="340" y="145">58.84</text><text x="592" y="145">Could be better</text>
+  <path d="M24 156.5H720" stroke="#21262d"/>
+  <text x="24" y="179">combineReducers.ts</text><text x="228" y="179">162</text><text x="340" y="179">54.00</text><text x="592" y="179">Could be better</text>
+  <path d="M24 190.5H720" stroke="#21262d"/>
+  <text x="24" y="213">bindActionCreators.ts</text><text x="228" y="213">55</text><text x="340" y="213">44.39</text><text x="592" y="213">OK</text>
+  <path d="M24 224.5H720" stroke="#21262d"/>
+  <text x="24" y="247">compose.ts</text><text x="228" y="247">36</text><text x="340" y="247">43.48</text><text x="592" y="247">OK</text>
+  <path d="M24 258.5H720" stroke="#21262d"/>
+  <text x="24" y="281">utils/kindOf.ts</text><text x="228" y="281">58</text><text x="340" y="281">43.00</text><text x="592" y="281">OK</text>
+  <path d="M24 292.5H720" stroke="#21262d"/>
+  <text x="24" y="315">utils/isAction.ts</text><text x="228" y="315">9</text><text x="340" y="315">29.44</text><text x="592" y="315">OK</text>
+  <path d="M24 326.5H720" stroke="#21262d"/>
+  <text class="dim" x="24" y="349">… 9 more files</text>
+  <path d="M24 360.5H720" stroke="#21262d"/>
+  <text class="dim" x="24" y="400">15 files analyzed in 0.0072s.</text>
+</svg>
