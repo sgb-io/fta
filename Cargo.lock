@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "fta"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "clap",
  "comfy-table",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "fta-wasm"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "fta",
  "serde_json",

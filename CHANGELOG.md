@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.0
+
+- The table footer now shows how many files are displayed out of the total analyzed, e.g. `Showing 15 of 17 files analyzed`, when some are hidden by `--exclude-under` or `--output-limit` ([#348](https://github.com/sgb-io/fta/pull/348))
+- Upgraded the underlying swc libraries. A small number of files may see very slight score changes, for example those that use TypeScript `this` parameters ([#361](https://github.com/sgb-io/fta/pull/361))
+- Upgraded various other internal Rust dependencies
+
 ## v3.1.0
 
 - Fix: launcher should preserve paths and arguments containing spaces ([#339](https://github.com/sgb-io/fta/pull/339))
