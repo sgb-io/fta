@@ -42,7 +42,13 @@ impl Visit for AstAnalyzer {
                 Lit::Str(str_lit) => {
                     let value = &str_lit.value;
                     self.total_operands += 1;
-                    self.unique_operands.insert(value.to_string());
+                    // JavaScript strings can hold lone surrogates, which aren't valid UTF-8.
+                    // Keep those in escaped form so that different strings stay distinct.
+                    let value = match value.as_str() {
+                        Some(value) => value.to_string(),
+                        None => format!("{:?}", value),
+                    };
+                    self.unique_operands.insert(value);
                 }
                 Lit::Bool(bool_lit) => {
                     let value = bool_lit.value.to_string();

@@ -54,7 +54,7 @@ pub fn generate_output_with_count(
         }
         "table" => {
             let mut table = Table::new();
-            table.load_preset(UTF8_FULL);
+            table.load_style(UTF8_FULL);
             table.set_content_arrangement(comfy_table::ContentArrangement::Dynamic);
             table.force_no_tty();
             table.set_width(80);
