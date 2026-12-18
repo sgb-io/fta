@@ -606,4 +606,12 @@ mod tests {
             analyze(&uncommented_code_module)
         );
     }
+
+    #[test]
+    fn test_lone_surrogate_strings_stay_distinct() {
+        let module = parse(r#"["\uD800", "\uDBFF"];"#);
+        let metrics = analyze(&module);
+        assert_eq!(metrics.uniq_operands, 2);
+        assert_eq!(metrics.total_operands, 2);
+    }
 }
