@@ -24,26 +24,15 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Setup Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
-          components: rustfmt, clippy
-          target: x86_64-apple-darwin
-          default: true
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
 
       - name: Install dependencies
         run: brew install llvm
 
       - name: Build x86_64-apple-darwin
         run: cargo build --release --target=x86_64-apple-darwin
-
-      - name: Setup Rust for aarch64-apple-darwin
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          target: aarch64-apple-darwin
-          default: true
 
       - name: Build aarch64-apple-darwin
         run: cargo build --release --target=aarch64-apple-darwin
@@ -81,26 +70,13 @@ jobs:
             ~/.cargo/git/db/
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Setup Rust for x86_64-pc-windows-msvc
-        uses: actions-rs/toolchain@v1
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
-          components: rustfmt, clippy
-          target: x86_64-pc-windows-msvc
-          default: true
-          override: true
+          targets: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
 
       - name: Build x86_64-pc-windows-msvc
         run: cargo build --release --target=x86_64-pc-windows-msvc
-
-      - name: Setup Rust for aarch64-pc-windows-msvc
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          target: aarch64-pc-windows-msvc
-          default: true
-          override: true
 
       - name: Build aarch64-pc-windows-msvc
         run: cargo build --release --target=aarch64-pc-windows-msvc
@@ -146,18 +122,9 @@ jobs:
           sudo apt-get install gcc-arm-linux-gnueabi
 
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
-          components: rustfmt, clippy
-          profile: minimal
-          target: x86_64-unknown-linux-musl
-
-      - name: Add Rust targets
-        run: |
-          rustup target add x86_64-unknown-linux-musl
-          rustup target add aarch64-unknown-linux-musl
-          rustup target add arm-unknown-linux-musleabi
+          targets: x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, arm-unknown-linux-musleabi
 
       - name: Install MUSL toolchain for AArch64
         run: |
