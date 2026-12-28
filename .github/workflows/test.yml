@@ -17,12 +17,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
           components: rustfmt, clippy
-          override: true
 
       - name: Basic build validation
         run: |
@@ -33,16 +30,10 @@ jobs:
           cargo check
 
       - name: Check formatting
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all -- --check
+        run: cargo fmt --all -- --check
 
       - name: Run tests
-        uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: --all-features
+        run: cargo test --all-features
 
       - name: Output test coverage
         run: |
@@ -114,7 +105,6 @@ jobs:
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             OUTPUT=$(./fta.exe sample --json)
           elif [[ "${{ runner.os }}" == "macOS" ]]; then
-            brew install jq
             OUTPUT=$(./fta sample --json)
           else
             sudo apt-get install -y jq
@@ -141,12 +131,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
-          target: wasm32-unknown-unknown
-          override: true
+          targets: wasm32-unknown-unknown
 
       - name: Install wasm-pack
         run: curl https://wasm-bindgen.github.io/wasm-pack/installer/init.sh -sSf | sh
