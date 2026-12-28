@@ -135,6 +135,26 @@ jobs:
     needs: test_built_binaries
     uses: ./.github/workflows/publish-dry-run.yml
 
+  test_wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: stable
+          target: wasm32-unknown-unknown
+          override: true
+
+      - name: Install wasm-pack
+        run: curl https://wasm-bindgen.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      - name: Build WASM package
+        working-directory: crates/fta-wasm
+        run: wasm-pack build --target web
+
   test_changelog_extraction:
     runs-on: ubuntu-latest
     steps:
@@ -155,6 +175,7 @@ jobs:
       - build_binaries
       - test_built_binaries
       - publish_dry_run_nix
+      - test_wasm
       - test_changelog_extraction
     if: always()
     steps:
