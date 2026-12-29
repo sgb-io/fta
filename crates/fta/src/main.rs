@@ -1,8 +1,9 @@
 use clap::Parser;
 use fta::analyze_with_warnings;
-use fta::config::read_config;
+use fta::config::{get_default_config, read_config};
 use fta::emit_warnings;
 use fta::exit_for_score_cap_breach;
+use globset::Glob;
 
 #[cfg(feature = "use_output")]
 use fta::output::{displayed_findings, generate_output_with_count};
@@ -61,6 +62,71 @@ struct Cli {
 
     #[arg(long, help = "Suppress all warning output")]
     suppress_warnings: bool,
+
+    #[arg(
+        long,
+        help = "Additional file extensions to analyze (repeat flag to pass multiple; overrides fta.json extensions while keeping defaults)"
+    )]
+    extensions: Option<Vec<String>>,
+
+    #[arg(
+        long,
+        help = "Additional filename patterns or globs to exclude (repeat flag to pass multiple; overrides fta.json exclude_filenames while keeping defaults)"
+    )]
+    exclude_filenames: Option<Vec<String>>,
+
+    #[arg(
+        long,
+        help = "Additional directory paths to exclude (repeat flag to pass multiple; overrides fta.json exclude_directories while keeping defaults)"
+    )]
+    exclude_directories: Option<Vec<String>>,
+}
+
+fn validate_filename_glob(pattern: &str) -> Result<(), String> {
+    let effective_pattern =
+        if pattern.starts_with('.') && !pattern.contains('*') && !pattern.contains('?') {
+            format!("*{pattern}")
+        } else {
+            pattern.to_string()
+        };
+
+    Glob::new(&effective_pattern)
+        .map(|_| ())
+        .map_err(|err| format!("Invalid --exclude-filenames pattern '{pattern}': {err}"))
+}
+
+fn apply_list_overrides(
+    extensions: &mut Vec<String>,
+    exclude_filenames: &mut Vec<String>,
+    exclude_directories: &mut Vec<String>,
+    cli_extensions: Option<Vec<String>>,
+    cli_exclude_filenames: Option<Vec<String>>,
+    cli_exclude_directories: Option<Vec<String>>,
+) -> Result<(), String> {
+    let defaults = get_default_config();
+
+    if let Some(values) = cli_extensions {
+        if values.iter().any(|ext| ext.trim().is_empty()) {
+            return Err("Invalid --extensions value: extension cannot be empty.".to_string());
+        }
+        *extensions = defaults.extensions;
+        extensions.extend(values);
+    }
+
+    if let Some(values) = cli_exclude_filenames {
+        for pattern in &values {
+            validate_filename_glob(pattern)?;
+        }
+        *exclude_filenames = defaults.exclude_filenames;
+        exclude_filenames.extend(values);
+    }
+
+    if let Some(values) = cli_exclude_directories {
+        *exclude_directories = defaults.exclude_directories;
+        exclude_directories.extend(values);
+    }
+
+    Ok(())
 }
 
 pub fn main() {
@@ -98,6 +164,17 @@ pub fn main() {
     if let Some(value) = cli.exclude_under {
         config.exclude_under = value;
     }
+    if let Err(err) = apply_list_overrides(
+        &mut config.extensions,
+        &mut config.exclude_filenames,
+        &mut config.exclude_directories,
+        cli.extensions,
+        cli.exclude_filenames,
+        cli.exclude_directories,
+    ) {
+        eprintln!("{}", err);
+        std::process::exit(1);
+    }
 
     let analysis = analyze_with_warnings(&cli.project, &config);
 
@@ -130,4 +207,106 @@ pub fn main() {
 
     #[cfg(not(feature = "use_output"))]
     emit_warnings(&analysis, &[], cli.suppress_warnings);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_list_overrides_keeps_defaults_and_replaces_only_specified_lists() {
+        let mut extensions = vec![".ts".to_string(), ".mts".to_string()];
+        let mut exclude_filenames = vec![".d.ts".to_string(), ".story.ts".to_string()];
+        let mut exclude_directories = vec!["/dist".to_string(), "old_dir".to_string()];
+
+        apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(vec![".mjs".to_string(), ".cjs".to_string()]),
+            None,
+            Some(vec!["generated".to_string()]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            extensions,
+            vec![".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]
+        );
+        assert_eq!(exclude_filenames, vec![".d.ts", ".story.ts"]);
+        assert_eq!(
+            exclude_directories,
+            vec!["/dist", "/bin", "/build", "generated"]
+        );
+    }
+
+    #[test]
+    fn apply_list_overrides_accepts_suffix_and_brace_globs_and_rejects_bad_inputs() {
+        let mut extensions = Vec::new();
+        let mut exclude_filenames = vec![".d.ts".to_string(), ".story.ts".to_string()];
+        let mut exclude_directories = Vec::new();
+
+        apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            None,
+            Some(vec![
+                "*.{test,spec}.ts".to_string(),
+                ".ignored.ts".to_string(),
+            ]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            exclude_filenames,
+            vec![
+                ".d.ts",
+                ".min.js",
+                ".bundle.js",
+                "*.{test,spec}.ts",
+                ".ignored.ts"
+            ]
+        );
+
+        assert!(apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(vec!["".to_string()]),
+            None,
+            None,
+        )
+        .is_err());
+
+        assert!(apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(vec!["   ".to_string()]),
+            None,
+            None,
+        )
+        .is_err());
+
+        assert!(apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            None,
+            Some(vec!["*.{test".to_string()]),
+            None,
+        )
+        .is_err());
+
+        assert!(apply_list_overrides(
+            &mut extensions,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            None,
+            Some(vec![".{test".to_string()]),
+            None,
+        )
+        .is_err());
+    }
 }

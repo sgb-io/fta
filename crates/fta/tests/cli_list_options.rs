@@ -1,0 +1,229 @@
+#![cfg(feature = "use_output")]
+
+use std::fs;
+use std::process::Command;
+
+fn write_sample_ts(path: &std::path::Path) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(
+        path,
+        [
+            "export function sample(x: number): number {",
+            "  const a = x + 1;",
+            "  const b = a * 2;",
+            "  const c = b - 3;",
+            "  const d = c + 4;",
+            "  const e = d * 5;",
+            "  return e;",
+            "}",
+            "",
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+}
+
+fn run_fta_json(project: &std::path::Path, args: &[&str]) -> Vec<String> {
+    let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(project)
+        .arg("--json")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "args={args:?}, stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut names: Vec<String> = parsed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["file_name"].as_str().unwrap().replace('\\', "/"))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn cli_list_options_extend_defaults_and_preserve_brace_globs() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("kept.ts"));
+    write_sample_ts(&project.path().join("extra.mjs"));
+    write_sample_ts(&project.path().join("extra.cjs"));
+    write_sample_ts(&project.path().join("types.d.ts"));
+    write_sample_ts(&project.path().join("unit.test.ts"));
+    write_sample_ts(&project.path().join("unit.spec.ts"));
+    write_sample_ts(&project.path().join("other.ignored.ts"));
+    write_sample_ts(&project.path().join("dist/built.ts"));
+    write_sample_ts(&project.path().join("generated/gen.ts"));
+    write_sample_ts(&project.path().join("vendor/lib.ts"));
+
+    let names = run_fta_json(
+        project.path(),
+        &[
+            "--extensions",
+            ".mjs",
+            "--extensions",
+            ".cjs",
+            "--exclude-filenames",
+            "*.{test,spec}.ts",
+            "--exclude-filenames",
+            ".ignored.ts",
+            "--exclude-directories",
+            "generated",
+            "--exclude-directories",
+            "/vendor",
+        ],
+    );
+
+    assert_eq!(names, vec!["extra.cjs", "extra.mjs", "kept.ts"]);
+}
+
+#[test]
+fn cli_list_option_overrides_only_matching_fta_json_list_while_keeping_defaults() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("default.ts"));
+    write_sample_ts(&project.path().join("types.d.ts"));
+    write_sample_ts(&project.path().join("from_json.mts"));
+    write_sample_ts(&project.path().join("from_cli.mjs"));
+    write_sample_ts(&project.path().join("story.story.ts"));
+    write_sample_ts(&project.path().join("other.ignored.ts"));
+    write_sample_ts(&project.path().join("dist/built.ts"));
+    write_sample_ts(&project.path().join("json_dir/file.ts"));
+    write_sample_ts(&project.path().join("cli_dir/file.ts"));
+    fs::write(
+        project.path().join("fta.json"),
+        r#"{
+            "extensions": [".mts"],
+            "exclude_filenames": [".story.ts"],
+            "exclude_directories": ["json_dir"]
+        }"#,
+    )
+    .unwrap();
+
+    // Without CLI list flags: fta.json extends defaults.
+    let baseline = run_fta_json(project.path(), &[]);
+    assert_eq!(
+        baseline,
+        vec![
+            "cli_dir/file.ts",
+            "default.ts",
+            "from_json.mts",
+            "other.ignored.ts"
+        ]
+    );
+
+    // With --extensions .mjs: overrides only extensions additions.
+    let ext_overridden = run_fta_json(project.path(), &["--extensions", ".mjs"]);
+    assert_eq!(
+        ext_overridden,
+        vec![
+            "cli_dir/file.ts",
+            "default.ts",
+            "from_cli.mjs",
+            "other.ignored.ts"
+        ]
+    );
+
+    // With --exclude-filenames .ignored.ts: story.story.ts reappears while default
+    // .d.ts and untouched fta.json extensions/exclude_directories remain active.
+    let fn_overridden = run_fta_json(project.path(), &["--exclude-filenames", ".ignored.ts"]);
+    assert_eq!(
+        fn_overridden,
+        vec![
+            "cli_dir/file.ts",
+            "default.ts",
+            "from_json.mts",
+            "story.story.ts"
+        ]
+    );
+
+    // With --exclude-directories cli_dir: json_dir/file.ts reappears while default
+    // dist/ and untouched fta.json extensions/exclude_filenames remain active.
+    let dir_overridden = run_fta_json(project.path(), &["--exclude-directories", "cli_dir"]);
+    assert_eq!(
+        dir_overridden,
+        vec![
+            "default.ts",
+            "from_json.mts",
+            "json_dir/file.ts",
+            "other.ignored.ts"
+        ]
+    );
+}
+
+#[test]
+fn cli_accepts_positional_project_after_repeated_list_flags() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("kept.ts"));
+    write_sample_ts(&project.path().join("extra.mjs"));
+    write_sample_ts(&project.path().join("skip.test.ts"));
+    write_sample_ts(&project.path().join("generated/gen.ts"));
+
+    let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .args([
+            "--json",
+            "--extensions",
+            ".mjs",
+            "--exclude-filenames",
+            "*.test.ts",
+            "--exclude-directories",
+            "generated",
+        ])
+        .arg(project.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut names: Vec<String> = parsed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["file_name"].as_str().unwrap().replace('\\', "/"))
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["extra.mjs", "kept.ts"]);
+}
+
+#[test]
+fn cli_list_options_reject_empty_extensions_and_invalid_globs() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("kept.ts"));
+
+    for (bad_args, expected) in [
+        (vec!["--extensions", ""], "cannot be empty"),
+        (vec!["--extensions", "   "], "cannot be empty"),
+        (
+            vec!["--exclude-filenames", "*.{test"],
+            "Invalid --exclude-filenames pattern",
+        ),
+        (
+            vec!["--exclude-filenames", ".{test"],
+            "Invalid --exclude-filenames pattern",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+            .arg(project.path())
+            .args(&bad_args)
+            .output()
+            .unwrap();
+        assert!(
+            !output.status.success(),
+            "expected failure for {bad_args:?}, stdout={}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected) && !stderr.contains("panicked"),
+            "expected '{expected}' for {bad_args:?}, got: {stderr}"
+        );
+    }
+}
