@@ -194,20 +194,29 @@ fn cli_accepts_positional_project_after_repeated_list_flags() {
 }
 
 #[test]
-fn cli_list_options_reject_empty_extensions_and_invalid_globs() {
+fn cli_list_options_reject_empty_values_invalid_extensions_and_invalid_globs() {
     let project = tempfile::tempdir().unwrap();
     write_sample_ts(&project.path().join("kept.ts"));
 
     for (bad_args, expected) in [
         (vec!["--extensions", ""], "cannot be empty"),
         (vec!["--extensions", "   "], "cannot be empty"),
+        (vec!["--extensions", ".mjs,.cjs"], "comma"),
+        (vec!["--extensions", "*.mjs"], "wildcard"),
+        (vec!["--extensions", "?.mjs"], "wildcard"),
+        (vec!["--extensions", " .mjs"], "whitespace"),
+        (vec!["--extensions", ".mjs "], "whitespace"),
+        (vec!["--exclude-filenames", ""], "cannot be empty"),
+        (vec!["--exclude-filenames", "   "], "cannot be empty"),
+        (vec!["--exclude-directories", ""], "cannot be empty"),
+        (vec!["--exclude-directories", "   "], "cannot be empty"),
         (
             vec!["--exclude-filenames", "*.{test"],
-            "Invalid --exclude-filenames pattern",
+            "Invalid exclude_filenames pattern",
         ),
         (
             vec!["--exclude-filenames", ".{test"],
-            "Invalid --exclude-filenames pattern",
+            "Invalid exclude_filenames pattern",
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_fta"))
@@ -226,4 +235,51 @@ fn cli_list_options_reject_empty_extensions_and_invalid_globs() {
             "expected '{expected}' for {bad_args:?}, got: {stderr}"
         );
     }
+}
+
+#[test]
+fn cli_exclude_directories_normalizes_dot_slash_prefix() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("kept.ts"));
+    write_sample_ts(&project.path().join("generated/gen.ts"));
+    write_sample_ts(&project.path().join("packages/generated/nested.ts"));
+    write_sample_ts(&project.path().join("my-generated/keep.ts"));
+
+    let names = run_fta_json(project.path(), &["--exclude-directories", "./generated"]);
+    assert_eq!(names, vec!["kept.ts", "my-generated/keep.ts"]);
+}
+
+#[test]
+fn cli_validates_fta_json_exclude_filenames_and_allows_cli_override() {
+    let empty_project = tempfile::tempdir().unwrap();
+    fs::write(
+        empty_project.path().join("fta.json"),
+        r#"{ "exclude_filenames": ["*.{test"] }"#,
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(empty_project.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Invalid exclude_filenames pattern '*.{test'")
+            && !stderr.contains("panicked")
+            && !stderr.contains("--exclude-filenames"),
+        "unexpected stderr: {stderr}"
+    );
+
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("kept.ts"));
+    write_sample_ts(&project.path().join("skip.ok.ts"));
+    fs::write(
+        project.path().join("fta.json"),
+        r#"{ "exclude_filenames": ["*.{test"] }"#,
+    )
+    .unwrap();
+
+    let names = run_fta_json(project.path(), &["--exclude-filenames", ".ok.ts"]);
+    assert_eq!(names, vec!["kept.ts"]);
 }

@@ -1,7 +1,7 @@
 use crate::structs::{FtaConfigResolved, ScoreCapBreach};
 use globset::{Glob, GlobSetBuilder};
 use ignore::DirEntry;
-use std::path::Path;
+use std::path::{Component, Path};
 
 mod tests;
 
@@ -48,14 +48,17 @@ pub fn is_excluded_directory_path(relative_path: &str, patterns: &[String]) -> b
         .collect();
 
     for pattern in patterns {
-        // Normalize the pattern by removing leading/trailing slashes
-        let normalized_pattern = pattern.trim_start_matches('/').trim_end_matches('/');
-        if normalized_pattern.is_empty() {
+        // Normalize the pattern into path components, dropping leading/redundant "." and "/"
+        let pattern_components: Vec<&str> = Path::new(pattern)
+            .components()
+            .filter_map(|c| match c {
+                Component::CurDir | Component::RootDir => None,
+                other => other.as_os_str().to_str(),
+            })
+            .collect();
+        if pattern_components.is_empty() {
             continue;
         }
-
-        // Split pattern into components
-        let pattern_components: Vec<&str> = normalized_pattern.split('/').collect();
 
         // Check if this pattern matches any subsequence of the path components
         if pattern_components.len() == 1 {
