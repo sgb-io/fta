@@ -1,4 +1,4 @@
-use crate::structs::FtaConfigResolved;
+use crate::structs::{FtaConfigResolved, ScoreCapBreach};
 use globset::{Glob, GlobSetBuilder};
 use ignore::DirEntry;
 use std::path::Path;
@@ -108,15 +108,28 @@ pub fn format_language_warning(file_name: &str, use_tsx: bool) -> String {
     )
 }
 
-pub fn check_score_cap_breach(file_name: String, fta_score: f64, score_cap: usize) {
-    // Exit 1 if score_cap breached
+pub fn check_score_cap_breach(
+    file_name: &str,
+    fta_score: f64,
+    score_cap: usize,
+) -> Option<ScoreCapBreach> {
     if fta_score > score_cap as f64 {
-        eprintln!(
-            "File {} has a score of {}, which is beyond the score cap of {}, exiting.",
-            file_name, fta_score, score_cap
-        );
-        std::process::exit(1);
+        Some(ScoreCapBreach {
+            file_name: file_name.to_string(),
+            fta_score,
+            score_cap,
+        })
+    } else {
+        None
     }
+}
+
+pub fn exit_for_score_cap_breach(breach: &ScoreCapBreach) -> ! {
+    eprintln!(
+        "File {} has a score of {}, which is beyond the score cap of {}, exiting.",
+        breach.file_name, breach.fta_score, breach.score_cap
+    );
+    std::process::exit(1);
 }
 
 pub fn get_assessment(score: f64) -> String {

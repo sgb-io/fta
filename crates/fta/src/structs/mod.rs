@@ -53,10 +53,18 @@ pub struct FileWarning {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScoreCapBreach {
+    pub file_name: String,
+    pub fta_score: f64,
+    pub score_cap: usize,
+}
+
 #[derive(Debug)]
 pub struct AnalysisResult {
     pub findings: Vec<FileData>,
     pub analyzed_count: usize,
     pub file_warnings: Vec<FileWarning>,
     pub parse_warnings: Vec<String>,
+    pub score_cap_breach: Option<ScoreCapBreach>,
 }

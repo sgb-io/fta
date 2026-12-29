@@ -1,4 +1,5 @@
 use crate::structs::{AnalysisResult, FileData, FileWarning, FtaConfigResolved};
+use crate::utils::check_score_cap_breach;
 use ignore::DirEntry;
 
 pub fn walk_and_analyze_files<I, P, V>(
@@ -21,6 +22,7 @@ where
     let mut analyzed_count = 0;
     let mut file_warnings = Vec::new();
     let mut parse_warnings = Vec::new();
+    let mut score_cap_breach = None;
 
     for entry in entries
         // 1. Were we able to successfully read the DirEntry & is it a file?
@@ -38,6 +40,10 @@ where
 
         if let Some(data) = file_data {
             analyzed_count += 1;
+            if score_cap_breach.is_none() {
+                score_cap_breach =
+                    check_score_cap_breach(&data.file_name, data.fta_score, config.score_cap);
+            }
             if data.line_count > config.exclude_under {
                 if let Some(warning) = file_warning {
                     file_warnings.push(warning);
@@ -52,5 +58,6 @@ where
         analyzed_count,
         file_warnings,
         parse_warnings,
+        score_cap_breach,
     }
 }

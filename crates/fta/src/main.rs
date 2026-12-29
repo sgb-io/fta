@@ -2,6 +2,7 @@ use clap::Parser;
 use fta::analyze_with_warnings;
 use fta::config::read_config;
 use fta::emit_warnings;
+use fta::exit_for_score_cap_breach;
 
 #[cfg(feature = "use_output")]
 use fta::output::{displayed_findings, generate_output_with_count};
@@ -99,6 +100,11 @@ pub fn main() {
     }
 
     let analysis = analyze_with_warnings(&cli.project, &config);
+
+    if let Some(breach) = &analysis.score_cap_breach {
+        emit_warnings(&analysis, &analysis.findings, cli.suppress_warnings);
+        exit_for_score_cap_breach(breach);
+    }
 
     #[cfg(feature = "use_output")]
     {

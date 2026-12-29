@@ -16,11 +16,12 @@ use log::warn;
 use std::collections::HashSet;
 use std::env;
 use std::fs;
-pub use structs::{AnalysisResult, FileWarning};
+pub use structs::{AnalysisResult, FileWarning, ScoreCapBreach};
 use structs::{FileData, FtaConfigResolved, HalsteadMetrics};
 use swc_ecma_ast::Module;
 use swc_ecma_parser::error::Error;
-use utils::{check_score_cap_breach, format_language_warning, get_assessment, is_valid_file};
+pub use utils::exit_for_score_cap_breach;
+use utils::{format_language_warning, get_assessment, is_valid_file};
 use walk::walk_and_analyze_files;
 
 pub fn analyze_file(module: &Module, line_count: usize) -> (usize, HalsteadMetrics, f64) {
@@ -71,7 +72,6 @@ fn collect_results(
     repo_path: &str,
     module: Module,
     line_count: usize,
-    score_cap: usize,
 ) -> FileData {
     // Parse the source code and run the analysis
     let file_name = entry
@@ -80,16 +80,7 @@ fn collect_results(
         .unwrap()
         .display()
         .to_string();
-    let file_name_cloned = file_name.clone();
-    let file_data = analyze_parsed_code(file_name, module, line_count);
-
-    // Keep a record of the fta_score before moving the FileData
-    let fta_score = file_data.fta_score;
-
-    // Check if the score cap is breached
-    check_score_cap_breach(file_name_cloned.clone(), fta_score, score_cap);
-
-    file_data
+    analyze_parsed_code(file_name, module, line_count)
 }
 
 fn do_analysis(
@@ -102,13 +93,7 @@ fn do_analysis(
     let (result, line_count) = parse::parse_module(source_code, use_tsx, config.include_comments);
 
     match result {
-        Ok(module) => Ok(collect_results(
-            entry,
-            repo_path,
-            module,
-            line_count,
-            config.score_cap,
-        )),
+        Ok(module) => Ok(collect_results(entry, repo_path, module, line_count)),
         Err(err) => Err(err),
     }
 }
@@ -232,6 +217,9 @@ pub fn analyze_with_count(
 ) -> (Vec<FileData>, usize) {
     let result = analyze_with_warnings(repo_path, config);
     emit_warnings(&result, &result.findings, false);
+    if let Some(breach) = &result.score_cap_breach {
+        exit_for_score_cap_breach(breach);
+    }
     (result.findings, result.analyzed_count)
 }
 
@@ -281,6 +269,7 @@ mod tests {
                 },
             ],
             parse_warnings: vec!["Failed to analyze invalid.ts".to_string()],
+            score_cap_breach: None,
         };
 
         assert_eq!(
@@ -294,6 +283,7 @@ mod tests {
             analyzed_count: 0,
             file_warnings: Vec::new(),
             parse_warnings: vec!["Failed to analyze broken.ts".to_string()],
+            score_cap_breach: None,
         };
         assert_eq!(
             select_warnings(&parse_only, &[], false),
@@ -313,6 +303,7 @@ mod tests {
         let config = FtaConfigResolved {
             extensions: vec![".ts".to_string()],
             exclude_under: 6,
+            score_cap: 1000,
             ..Default::default()
         };
         let walk = WalkBuilder::new(&repo_path).build();
@@ -357,5 +348,89 @@ mod tests {
             }]
         );
         assert_eq!(result.parse_warnings, vec!["Failed to analyze broken.ts"]);
+        assert_eq!(result.score_cap_breach, None);
+    }
+
+    #[test]
+    fn walk_and_analyze_files_records_first_breach_and_keeps_collecting_warnings() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo_path = dir.path().display().to_string();
+        for name in [
+            "1_at_cap.ts",
+            "2_short_breach.ts",
+            "3_long_breach.ts",
+            "4_broken.ts",
+        ] {
+            fs::write(dir.path().join(name), "").unwrap();
+        }
+
+        let config = FtaConfigResolved {
+            extensions: vec![".ts".to_string()],
+            exclude_under: 6,
+            score_cap: 20,
+            ..Default::default()
+        };
+        let walk = WalkBuilder::new(&repo_path)
+            .sort_by_file_name(|a, b| a.cmp(b))
+            .build();
+
+        let result = walk_and_analyze_files(
+            walk,
+            &repo_path,
+            &config,
+            |entry, _repo, _cfg| {
+                let name = entry.path().file_name().unwrap().to_str().unwrap();
+                let with_score = |line_count, fta_score| {
+                    let mut file = sample_file(name, line_count);
+                    file.fta_score = fta_score;
+                    file
+                };
+                match name {
+                    "1_at_cap.ts" => (Some(with_score(3, 20.0)), None, None),
+                    "2_short_breach.ts" => (
+                        Some(with_score(3, 25.0)),
+                        Some(FileWarning {
+                            file_name: name.to_string(),
+                            message: "warn short breach".to_string(),
+                        }),
+                        None,
+                    ),
+                    "3_long_breach.ts" => (
+                        Some(with_score(10, 40.0)),
+                        Some(FileWarning {
+                            file_name: name.to_string(),
+                            message: "warn long breach".to_string(),
+                        }),
+                        None,
+                    ),
+                    _ => (
+                        None,
+                        None,
+                        Some("Failed to analyze 4_broken.ts".to_string()),
+                    ),
+                }
+            },
+            is_valid_file,
+        );
+
+        assert_eq!(result.analyzed_count, 3);
+        assert_eq!(result.findings.len(), 1);
+        assert_eq!(result.findings[0].file_name, "3_long_breach.ts");
+        assert_eq!(
+            result.score_cap_breach,
+            Some(ScoreCapBreach {
+                file_name: "2_short_breach.ts".to_string(),
+                fta_score: 25.0,
+                score_cap: 20,
+            })
+        );
+        assert_eq!(
+            result.file_warnings,
+            vec![FileWarning {
+                file_name: "3_long_breach.ts".to_string(),
+                message: "warn long breach".to_string(),
+            }]
+        );
+        assert_eq!(result.parse_warnings, vec!["Failed to analyze 4_broken.ts"]);
     }
 }

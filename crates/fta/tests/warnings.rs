@@ -54,7 +54,7 @@ fn setup_warning_project() -> tempfile::TempDir {
     project
 }
 
-fn run_fta(project: &std::path::Path, args: &[&str]) -> (String, String, bool) {
+fn run_fta_with_status(project: &std::path::Path, args: &[&str]) -> (String, String, Option<i32>) {
     let output = Command::new(env!("CARGO_BIN_EXE_fta"))
         .arg(project)
         .args(args)
@@ -63,8 +63,13 @@ fn run_fta(project: &std::path::Path, args: &[&str]) -> (String, String, bool) {
     (
         String::from_utf8(output.stdout).unwrap(),
         String::from_utf8(output.stderr).unwrap(),
-        output.status.success(),
+        output.status.code(),
     )
+}
+
+fn run_fta(project: &std::path::Path, args: &[&str]) -> (String, String, bool) {
+    let (stdout, stderr, code) = run_fta_with_status(project, args);
+    (stdout, stderr, code == Some(0))
 }
 
 #[test]
@@ -263,4 +268,90 @@ fn suppress_warnings_flag_silences_all_warnings_across_formats() {
             "args={args:?}, stdout={stdout}"
         );
     }
+}
+
+#[test]
+fn emits_warnings_before_exiting_on_score_cap_breach() {
+    let project = setup_warning_project();
+    let (stdout, stderr, code) = run_fta_with_status(
+        project.path(),
+        &[
+            "--score-cap",
+            "20",
+            "--exclude-under",
+            "6",
+            "--output-limit",
+            "1",
+        ],
+    );
+
+    assert_eq!(code, Some(1), "stderr={stderr}");
+    assert!(
+        stdout.is_empty(),
+        "expected empty stdout on score cap breach, got:\n{stdout}"
+    );
+    assert!(
+        stderr.contains("Failed to analyze") && stderr.contains("invalid.ts"),
+        "expected parse-failure warning for invalid.ts on breach, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("long_jsx.ts") && stderr.contains("was interpreted as"),
+        "expected language warning for non-excluded long_jsx.ts on breach, got:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("short_jsx.ts"),
+        "expected no warning for exclude_under-filtered short_jsx.ts on breach, got:\n{stderr}"
+    );
+    assert!(
+        !stderr
+            .lines()
+            .any(|line| line.contains("invalid.ts") && line.contains("was interpreted as")),
+        "expected no misleading language-fallback warning for invalid.ts on breach, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("File complex.ts has a score of")
+            && stderr.contains("beyond the score cap of 20, exiting."),
+        "expected score cap breach message, got:\n{stderr}"
+    );
+    let breach_pos = stderr.find("beyond the score cap of 20, exiting.").unwrap();
+    let parse_pos = stderr.find("Failed to analyze").unwrap();
+    let lang_pos = stderr.find("was interpreted as").unwrap();
+    assert!(
+        parse_pos < breach_pos && lang_pos < breach_pos,
+        "expected warnings before score cap breach message, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn suppress_warnings_silences_warnings_but_keeps_score_cap_breach_message() {
+    let project = setup_warning_project();
+    let (stdout, stderr, code) = run_fta_with_status(
+        project.path(),
+        &[
+            "--score-cap",
+            "20",
+            "--exclude-under",
+            "0",
+            "--suppress-warnings",
+        ],
+    );
+
+    assert_eq!(code, Some(1), "stderr={stderr}");
+    assert!(
+        stdout.is_empty(),
+        "expected empty stdout on score cap breach, got:\n{stdout}"
+    );
+    assert!(
+        !stderr.contains("Failed to analyze"),
+        "expected parse warning to be suppressed, got:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("was interpreted as"),
+        "expected language warning to be suppressed, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("File complex.ts has a score of")
+            && stderr.contains("beyond the score cap of 20, exiting."),
+        "expected score cap breach message even with --suppress-warnings, got:\n{stderr}"
+    );
 }
