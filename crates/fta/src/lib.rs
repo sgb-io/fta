@@ -13,12 +13,14 @@ use ignore::DirEntry;
 use ignore::WalkBuilder;
 use log::debug;
 use log::warn;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
+pub use structs::{AnalysisResult, FileWarning};
 use structs::{FileData, FtaConfigResolved, HalsteadMetrics};
 use swc_ecma_ast::Module;
 use swc_ecma_parser::error::Error;
-use utils::{check_score_cap_breach, get_assessment, is_valid_file, warn_about_language};
+use utils::{check_score_cap_breach, format_language_warning, get_assessment, is_valid_file};
 use walk::walk_and_analyze_files;
 
 pub fn analyze_file(module: &Module, line_count: usize) -> (usize, HalsteadMetrics, f64) {
@@ -111,15 +113,15 @@ fn do_analysis(
     }
 }
 
-fn process_entry(
+fn process_entry_with_warnings(
     entry: DirEntry,
     repo_path: &String,
     config: &FtaConfigResolved,
-) -> Option<FileData> {
-    let file_name = entry.path().display();
-    let source_code = match fs::read_to_string(file_name.to_string()) {
+) -> (Option<FileData>, Option<FileWarning>, Option<String>) {
+    let file_name = entry.path().display().to_string();
+    let source_code = match fs::read_to_string(&file_name) {
         Ok(code) => code,
-        Err(_) => return None,
+        Err(_) => return (None, None, None),
     };
 
     let file_extension = entry
@@ -130,32 +132,26 @@ fn process_entry(
         .to_string();
     let use_tsx = file_extension == "tsx" || file_extension == "jsx";
 
-    let mut file_data_result = do_analysis(&entry, repo_path, config, &source_code, use_tsx);
-
-    if file_data_result.is_err() {
-        warn_about_language(&file_name.to_string(), use_tsx);
-        file_data_result = do_analysis(&entry, repo_path, config, &source_code, !use_tsx);
-    }
-
-    match file_data_result {
-        Ok(data) => Some(data),
-        Err(err) => {
-            warn!("Failed to analyze {}: {:?}", file_name, err);
-            None
-        }
+    match do_analysis(&entry, repo_path, config, &source_code, use_tsx) {
+        Ok(data) => (Some(data), None, None),
+        Err(_) => match do_analysis(&entry, repo_path, config, &source_code, !use_tsx) {
+            Ok(data) => {
+                let warning = FileWarning {
+                    file_name: data.file_name.clone(),
+                    message: format_language_warning(&file_name, use_tsx),
+                };
+                (Some(data), Some(warning), None)
+            }
+            Err(err) => (
+                None,
+                None,
+                Some(format!("Failed to analyze {}: {:?}", file_name, err)),
+            ),
+        },
     }
 }
 
-pub fn analyze(repo_path: &String, config: &FtaConfigResolved) -> Vec<FileData> {
-    analyze_with_count(repo_path, config).0
-}
-
-/// Returns the filtered findings and the number of files successfully analyzed before filtering.
-pub fn analyze_with_count(
-    repo_path: &String,
-    config: &FtaConfigResolved,
-) -> (Vec<FileData>, usize) {
-    // Initialize the logger
+fn init_logger() {
     let mut builder = env_logger::Builder::new();
 
     // Check if debug mode is enabled using an environment variable
@@ -165,6 +161,54 @@ pub fn analyze_with_count(
         builder.filter_level(log::LevelFilter::Info);
     }
     builder.init();
+}
+
+/// Selects warnings for displayed files plus parse failures unless suppressed.
+pub fn select_warnings<'a>(
+    analysis: &'a AnalysisResult,
+    displayed_files: &[FileData],
+    suppress_warnings: bool,
+) -> Vec<&'a str> {
+    if suppress_warnings {
+        return Vec::new();
+    }
+
+    if analysis.file_warnings.is_empty() {
+        return analysis.parse_warnings.iter().map(String::as_str).collect();
+    }
+
+    let displayed_names: HashSet<&str> = displayed_files
+        .iter()
+        .map(|file| file.file_name.as_str())
+        .collect();
+
+    analysis
+        .file_warnings
+        .iter()
+        .filter(|warning| displayed_names.contains(warning.file_name.as_str()))
+        .map(|warning| warning.message.as_str())
+        .chain(analysis.parse_warnings.iter().map(String::as_str))
+        .collect()
+}
+
+/// Emits selected warnings through the logger.
+pub fn emit_warnings(
+    analysis: &AnalysisResult,
+    displayed_files: &[FileData],
+    suppress_warnings: bool,
+) {
+    for message in select_warnings(analysis, displayed_files, suppress_warnings) {
+        warn!("{}", message);
+    }
+}
+
+pub fn analyze(repo_path: &String, config: &FtaConfigResolved) -> Vec<FileData> {
+    analyze_with_count(repo_path, config).0
+}
+
+/// Returns filtered findings, the analyzed count before filtering, and deferred warnings.
+pub fn analyze_with_warnings(repo_path: &String, config: &FtaConfigResolved) -> AnalysisResult {
+    init_logger();
 
     let walk = WalkBuilder::new(repo_path)
         .git_ignore(true)
@@ -172,5 +216,146 @@ pub fn analyze_with_count(
         .standard_filters(true)
         .build();
 
-    walk_and_analyze_files(walk, repo_path, config, process_entry, is_valid_file)
+    walk_and_analyze_files(
+        walk,
+        repo_path,
+        config,
+        process_entry_with_warnings,
+        is_valid_file,
+    )
+}
+
+/// Returns the filtered findings and the number of files successfully analyzed before filtering.
+pub fn analyze_with_count(
+    repo_path: &String,
+    config: &FtaConfigResolved,
+) -> (Vec<FileData>, usize) {
+    let result = analyze_with_warnings(repo_path, config);
+    emit_warnings(&result, &result.findings, false);
+    (result.findings, result.analyzed_count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ignore::WalkBuilder;
+    use std::fs;
+
+    fn sample_file(file_name: &str, line_count: usize) -> FileData {
+        FileData {
+            file_name: file_name.to_string(),
+            cyclo: 1,
+            halstead: HalsteadMetrics {
+                uniq_operators: 1,
+                uniq_operands: 1,
+                total_operators: 1,
+                total_operands: 1,
+                program_length: 2,
+                vocabulary_size: 2,
+                volume: 1.0,
+                difficulty: 1.0,
+                effort: 1.0,
+                time: 1.0,
+                bugs: 0.0,
+            },
+            line_count,
+            fta_score: 1.0,
+            assessment: "OK".to_string(),
+        }
+    }
+
+    #[test]
+    fn select_warnings_filters_displayed_files_and_respects_suppress_flag() {
+        let displayed = sample_file("shown.ts", 10);
+        let analysis = AnalysisResult {
+            findings: vec![sample_file("shown.ts", 10), sample_file("hidden.ts", 10)],
+            analyzed_count: 2,
+            file_warnings: vec![
+                FileWarning {
+                    file_name: "shown.ts".to_string(),
+                    message: "warn shown".to_string(),
+                },
+                FileWarning {
+                    file_name: "hidden.ts".to_string(),
+                    message: "warn hidden".to_string(),
+                },
+            ],
+            parse_warnings: vec!["Failed to analyze invalid.ts".to_string()],
+        };
+
+        assert_eq!(
+            select_warnings(&analysis, &[displayed], false),
+            vec!["warn shown", "Failed to analyze invalid.ts"]
+        );
+        assert!(select_warnings(&analysis, &[], true).is_empty());
+
+        let parse_only = AnalysisResult {
+            findings: Vec::new(),
+            analyzed_count: 0,
+            file_warnings: Vec::new(),
+            parse_warnings: vec!["Failed to analyze broken.ts".to_string()],
+        };
+        assert_eq!(
+            select_warnings(&parse_only, &[], false),
+            vec!["Failed to analyze broken.ts"]
+        );
+        assert!(select_warnings(&parse_only, &[], true).is_empty());
+    }
+
+    #[test]
+    fn walk_and_analyze_files_defers_and_filters_file_warnings_by_exclude_under() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo_path = dir.path().display().to_string();
+        fs::write(dir.path().join("short.ts"), "").unwrap();
+        fs::write(dir.path().join("long.ts"), "").unwrap();
+        fs::write(dir.path().join("broken.ts"), "").unwrap();
+
+        let config = FtaConfigResolved {
+            extensions: vec![".ts".to_string()],
+            exclude_under: 6,
+            ..Default::default()
+        };
+        let walk = WalkBuilder::new(&repo_path).build();
+
+        let result = walk_and_analyze_files(
+            walk,
+            &repo_path,
+            &config,
+            |entry, _repo, _cfg| {
+                let name = entry.path().file_name().unwrap().to_str().unwrap();
+                match name {
+                    "short.ts" => (
+                        Some(sample_file(name, 3)),
+                        Some(FileWarning {
+                            file_name: name.to_string(),
+                            message: "warn short".to_string(),
+                        }),
+                        None,
+                    ),
+                    "long.ts" => (
+                        Some(sample_file(name, 10)),
+                        Some(FileWarning {
+                            file_name: name.to_string(),
+                            message: "warn long".to_string(),
+                        }),
+                        None,
+                    ),
+                    _ => (None, None, Some("Failed to analyze broken.ts".to_string())),
+                }
+            },
+            is_valid_file,
+        );
+
+        assert_eq!(result.analyzed_count, 2);
+        assert_eq!(result.findings.len(), 1);
+        assert_eq!(result.findings[0].file_name, "long.ts");
+        assert_eq!(
+            result.file_warnings,
+            vec![FileWarning {
+                file_name: "long.ts".to_string(),
+                message: "warn long".to_string(),
+            }]
+        );
+        assert_eq!(result.parse_warnings, vec!["Failed to analyze broken.ts"]);
+    }
 }

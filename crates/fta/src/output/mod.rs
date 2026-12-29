@@ -11,6 +11,19 @@ pub fn truncate_string(input: &str, max_length: usize) -> String {
     }
 }
 
+/// Returns the slice of findings that will be included in the rendered output.
+pub fn displayed_findings<'a>(
+    file_data_list: &'a [FileData],
+    format: &str,
+    output_limit: usize,
+) -> &'a [FileData] {
+    match format {
+        "table" => &file_data_list[..file_data_list.len().min(output_limit)],
+        "json" | "csv" => file_data_list,
+        _ => &[],
+    }
+}
+
 pub fn generate_output(
     file_data_list: &Vec<FileData>,
     format: String,
@@ -65,7 +78,8 @@ pub fn generate_output_with_count(
                 "Assessment",
             ]);
 
-            for file_data in file_data_list.iter().take(output_limit) {
+            let displayed = displayed_findings(file_data_list, format, output_limit);
+            for file_data in displayed {
                 table.add_row(vec![
                     truncate_string(&file_data.file_name, 50),
                     file_data.line_count.to_string(),
@@ -74,7 +88,7 @@ pub fn generate_output_with_count(
                 ]);
             }
 
-            let shown = file_data_list.len().min(output_limit);
+            let shown = displayed.len();
             let count = if shown < analyzed_count {
                 format!("Showing {shown} of {analyzed_count}")
             } else {

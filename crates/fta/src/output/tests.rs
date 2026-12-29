@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use crate::output::{generate_output, truncate_string};
+    use crate::output::{displayed_findings, generate_output, truncate_string};
     use crate::structs::{FileData, HalsteadMetrics};
 
     fn get_test_data() -> Vec<FileData> {
@@ -261,5 +261,18 @@ mod tests {
             format_json_output(&output_str),
             format_json_output(expected_output)
         );
+    }
+
+    #[test]
+    fn test_displayed_findings_by_format() {
+        let data = get_test_data();
+        let table_one = displayed_findings(&data, "table", 1);
+        assert_eq!(table_one.len(), 1);
+        assert_eq!(table_one[0].file_name, "test.js");
+        assert!(displayed_findings(&data, "table", 0).is_empty());
+        assert_eq!(displayed_findings(&data, "table", 10).len(), 3);
+        assert_eq!(displayed_findings(&data, "json", 1).len(), 3);
+        assert_eq!(displayed_findings(&data, "csv", 1).len(), 3);
+        assert!(displayed_findings(&data, "unspecified", 10).is_empty());
     }
 }

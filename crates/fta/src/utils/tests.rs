@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use crate::utils::{get_assessment, is_excluded_directory_path, is_excluded_filename};
+    use crate::utils::{
+        format_language_warning, get_assessment, is_excluded_directory_path, is_excluded_filename,
+    };
 
     #[test]
     fn test_get_assessment_ok() {
@@ -278,5 +280,17 @@ mod tests {
             is_excluded_directory_path("packages/legacy-utils/file.js", &patterns),
             false
         ); // Not "packages/legacy"
+    }
+
+    #[test]
+    fn test_format_language_warning_both_directions() {
+        assert_eq!(
+            format_language_warning("src/foo.tsx", true),
+            "File src/foo.tsx was interpreted as j/tsx but seems to actually be non-j/tsx. The file extension may be incorrect."
+        );
+        assert_eq!(
+            format_language_warning("src/foo.ts", false),
+            "File src/foo.ts was interpreted as non-j/tsx but seems to actually be j/tsx. The file extension may be incorrect."
+        );
     }
 }

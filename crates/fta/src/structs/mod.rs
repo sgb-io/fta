@@ -46,3 +46,17 @@ pub struct FileData {
     pub fta_score: f64,
     pub assessment: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileWarning {
+    pub file_name: String,
+    pub message: String,
+}
+
+#[derive(Debug)]
+pub struct AnalysisResult {
+    pub findings: Vec<FileData>,
+    pub analyzed_count: usize,
+    pub file_warnings: Vec<FileWarning>,
+    pub parse_warnings: Vec<String>,
+}

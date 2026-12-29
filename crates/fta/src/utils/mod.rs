@@ -1,7 +1,6 @@
 use crate::structs::FtaConfigResolved;
 use globset::{Glob, GlobSetBuilder};
 use ignore::DirEntry;
-use log::warn;
 use std::path::Path;
 
 mod tests;
@@ -97,16 +96,16 @@ pub fn is_valid_file(repo_path: &String, entry: &DirEntry, config: &FtaConfigRes
     valid_extension && !is_excluded_filename && !is_excluded_directory
 }
 
-pub fn warn_about_language(file_name: &str, use_tsx: bool) {
+pub fn format_language_warning(file_name: &str, use_tsx: bool) -> String {
     let tsx_name = if use_tsx { "j/tsx" } else { "non-j/tsx" };
     let opposite_tsx_name = if use_tsx { "non-j/tsx" } else { "j/tsx" };
 
-    warn!(
+    format!(
         "File {} was interpreted as {} but seems to actually be {}. The file extension may be incorrect.",
         file_name,
         tsx_name,
         opposite_tsx_name
-    );
+    )
 }
 
 pub fn check_score_cap_breach(file_name: String, fta_score: f64, score_cap: usize) {
