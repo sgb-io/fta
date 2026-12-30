@@ -16,17 +16,17 @@
   <text class="head" x="340" y="110">FTA Score <tspan class="dim">(Lower is better)</tspan></text>
   <text class="head" x="592" y="110">Assessment</text>
   <path d="M24 122.5H720" stroke="#484f58"/>
-  <text x="24" y="145">createStore.ts</text><text x="228" y="145">256</text><text x="340" y="145">58.84</text><text x="592" y="145">Could be better</text>
+  <text x="24" y="145">createStore.ts</text><text x="228" y="145">256</text><text x="340" y="145">61.11</text><text x="592" y="145">Needs improvement</text>
   <path d="M24 156.5H720" stroke="#21262d"/>
-  <text x="24" y="179">combineReducers.ts</text><text x="228" y="179">162</text><text x="340" y="179">54.00</text><text x="592" y="179">Could be better</text>
+  <text x="24" y="179">combineReducers.ts</text><text x="228" y="179">162</text><text x="340" y="179">56.72</text><text x="592" y="179">Could be better</text>
   <path d="M24 190.5H720" stroke="#21262d"/>
-  <text x="24" y="213">bindActionCreators.ts</text><text x="228" y="213">55</text><text x="340" y="213">44.39</text><text x="592" y="213">OK</text>
+  <text x="24" y="213">utils/kindOf.ts</text><text x="228" y="213">58</text><text x="340" y="213">45.39</text><text x="592" y="213">OK</text>
   <path d="M24 224.5H720" stroke="#21262d"/>
-  <text x="24" y="247">compose.ts</text><text x="228" y="247">36</text><text x="340" y="247">43.48</text><text x="592" y="247">OK</text>
+  <text x="24" y="247">types/store.ts</text><text x="228" y="247">64</text><text x="340" y="247">42.50</text><text x="592" y="247">OK</text>
   <path d="M24 258.5H720" stroke="#21262d"/>
-  <text x="24" y="281">utils/kindOf.ts</text><text x="228" y="281">58</text><text x="340" y="281">43.00</text><text x="592" y="281">OK</text>
+  <text x="24" y="281">bindActionCreators.ts</text><text x="228" y="281">55</text><text x="340" y="281">41.23</text><text x="592" y="281">OK</text>
   <path d="M24 292.5H720" stroke="#21262d"/>
-  <text x="24" y="315">utils/isAction.ts</text><text x="228" y="315">9</text><text x="340" y="315">29.44</text><text x="592" y="315">OK</text>
+  <text x="24" y="315">applyMiddleware.ts</text><text x="228" y="315">55</text><text x="340" y="315">40.86</text><text x="592" y="315">OK</text>
   <path d="M24 326.5H720" stroke="#21262d"/>
   <text class="dim" x="24" y="349">… 9 more files</text>
   <path d="M24 360.5H720" stroke="#21262d"/>

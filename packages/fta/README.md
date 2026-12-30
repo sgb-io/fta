@@ -18,7 +18,7 @@ npx fta-cli path/to/project
 
 Example output against the Redux project's `src` directory:
 
-![Example FTA output listing Redux source files with their line count, FTA score and assessment. createStore.ts scores highest at 58.84, assessed as Could be better.](https://raw.githubusercontent.com/sgb-io/fta/main/example-output.svg)
+![Example FTA output listing Redux source files with their line count, FTA score and assessment. createStore.ts scores highest at 61.11, assessed as Needs improvement.](https://raw.githubusercontent.com/sgb-io/fta/main/example-output.svg)
 
 When `--exclude-under` or `--output-limit` hides results, the table footer reports how many files are shown out of the total successfully analyzed.
 
@@ -48,7 +48,7 @@ The full metrics available for each file:
     "bugs": 0.9923811381463379
   },
   "line_count": 162,
-  "fta_score": 53.9989236087177,
+  "fta_score": 56.72112393856469,
   "assessment": "Could be better"
 }
 ```

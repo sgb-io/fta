@@ -46,7 +46,8 @@ pub fn parse_module(
 
     let mut line_count = code.lines().count();
     if include_comments == false {
-        line_count -= comments.count()
+        // Several comments can share a line, so there can be more comments than lines
+        line_count = line_count.saturating_sub(comments.count());
     };
 
     (parsed, line_count)
