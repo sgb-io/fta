@@ -15,7 +15,8 @@ fn setup_warning_project() -> tempfile::TempDir {
     .unwrap();
 
     // Valid JSX inside a .ts file (10 lines, low complexity): triggers language
-    // fallback warning and survives --exclude-under 6.
+    // fallback warning and survives --exclude-under 6. Must score below the cap used in
+    // the score cap tests, since the first breach found depends on directory order.
     fs::write(
         project.path().join("long_jsx.ts"),
         "export function renderLong() {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  const d = 4;\n  const e = 5;\n  const f = 6;\n  const g = 7;\n  return <div>{a + b + c + d + e + f + g}</div>;\n}\n",
@@ -277,7 +278,7 @@ fn emits_warnings_before_exiting_on_score_cap_breach() {
         project.path(),
         &[
             "--score-cap",
-            "20",
+            "25",
             "--exclude-under",
             "6",
             "--output-limit",
@@ -310,10 +311,10 @@ fn emits_warnings_before_exiting_on_score_cap_breach() {
     );
     assert!(
         stderr.contains("File complex.ts has a score of")
-            && stderr.contains("beyond the score cap of 20, exiting."),
+            && stderr.contains("beyond the score cap of 25, exiting."),
         "expected score cap breach message, got:\n{stderr}"
     );
-    let breach_pos = stderr.find("beyond the score cap of 20, exiting.").unwrap();
+    let breach_pos = stderr.find("beyond the score cap of 25, exiting.").unwrap();
     let parse_pos = stderr.find("Failed to analyze").unwrap();
     let lang_pos = stderr.find("was interpreted as").unwrap();
     assert!(
@@ -329,7 +330,7 @@ fn suppress_warnings_silences_warnings_but_keeps_score_cap_breach_message() {
         project.path(),
         &[
             "--score-cap",
-            "20",
+            "25",
             "--exclude-under",
             "0",
             "--suppress-warnings",
@@ -351,7 +352,7 @@ fn suppress_warnings_silences_warnings_but_keeps_score_cap_breach_message() {
     );
     assert!(
         stderr.contains("File complex.ts has a score of")
-            && stderr.contains("beyond the score cap of 20, exiting."),
+            && stderr.contains("beyond the score cap of 25, exiting."),
         "expected score cap breach message even with --suppress-warnings, got:\n{stderr}"
     );
 }
