@@ -101,6 +101,15 @@ You can also get the JSON output in a scripting context:
 fta /path/to/project --json
 ```
 
+To generate a score badge on stdout (either SVG or a shields.io endpoint JSON payload):
+
+```
+fta /path/to/project --format badge
+fta /path/to/project --format badge --badge-metric average --badge-format json
+```
+
+Supported options: `--badge-format <svg|json>` (default: `svg`) and `--badge-metric <worst|average|median>` (default: `worst`). Colors follow FTA's score assessment thresholds (green `<= 50`, yellow `> 50` and `<= 60`, red `> 60`, grey `-` when no files match).
+
 For more information on using FTA, be sure to check out the [docs](https://ftaproject.dev).
 
 ## Configuring FTA

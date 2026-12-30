@@ -6,7 +6,10 @@ use fta::exit_for_score_cap_breach;
 use globset::Glob;
 
 #[cfg(feature = "use_output")]
-use fta::output::{displayed_findings, generate_output_with_count};
+use fta::output::{
+    badge::{generate_badge_output, BadgeFormat, BadgeMetric},
+    displayed_findings, generate_output_with_count,
+};
 #[cfg(feature = "use_output")]
 use std::time::Instant;
 
@@ -23,11 +26,29 @@ struct Cli {
         long,
         short,
         default_value = "table",
-        value_parser(["table", "csv", "json"]),
+        value_parser(["table", "csv", "json", "badge"]),
         help = "Output format (default: table)",
         conflicts_with = "json"
     )]
     format: String,
+
+    #[cfg(feature = "use_output")]
+    #[arg(
+        long,
+        default_value = "svg",
+        value_parser(["svg", "json"]),
+        help = "Badge output format when using --format badge (default: svg)"
+    )]
+    badge_format: String,
+
+    #[cfg(feature = "use_output")]
+    #[arg(
+        long,
+        default_value = "worst",
+        value_parser(["worst", "average", "median"]),
+        help = "Metric to display when using --format badge (default: worst)"
+    )]
+    badge_metric: String,
 
     #[arg(long, help = "Output as JSON.", conflicts_with = "format")]
     json: bool,
@@ -243,13 +264,26 @@ pub fn main() {
         let displayed = displayed_findings(&analysis.findings, format, config.output_limit);
         emit_warnings(&analysis, displayed, cli.suppress_warnings);
 
-        let output = generate_output_with_count(
-            &analysis.findings,
-            analysis.analyzed_count,
-            format,
-            start.elapsed().as_secs_f64(),
-            config.output_limit,
-        );
+        let output = if format == "badge" {
+            let metric = match cli.badge_metric.as_str() {
+                "average" => BadgeMetric::Average,
+                "median" => BadgeMetric::Median,
+                _ => BadgeMetric::Worst,
+            };
+            let badge_format = match cli.badge_format.as_str() {
+                "json" => BadgeFormat::Json,
+                _ => BadgeFormat::Svg,
+            };
+            generate_badge_output(&analysis.findings, metric, badge_format)
+        } else {
+            generate_output_with_count(
+                &analysis.findings,
+                analysis.analyzed_count,
+                format,
+                start.elapsed().as_secs_f64(),
+                config.output_limit,
+            )
+        };
 
         println!("{}", output);
     }
