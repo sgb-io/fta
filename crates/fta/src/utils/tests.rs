@@ -293,4 +293,54 @@ mod tests {
             "File src/foo.ts was interpreted as non-j/tsx but seems to actually be j/tsx. The file extension may be incorrect."
         );
     }
+
+    #[test]
+    fn test_is_excluded_directory_path_normalizes_dot_segments_and_preserves_parent_dir() {
+        let generated_patterns = vec![
+            "./generated".to_string(),
+            "././generated".to_string(),
+            "/./generated".to_string(),
+        ];
+        for pattern in generated_patterns {
+            let patterns = vec![pattern.clone()];
+            assert!(
+                is_excluded_directory_path("generated/gen.ts", &patterns),
+                "pattern={pattern}"
+            );
+            assert!(
+                is_excluded_directory_path("packages/generated/gen.ts", &patterns),
+                "pattern={pattern}"
+            );
+            assert!(
+                !is_excluded_directory_path("my-generated/gen.ts", &patterns),
+                "pattern={pattern}"
+            );
+        }
+
+        let multi = vec!["./packages/dist".to_string()];
+        assert!(is_excluded_directory_path("packages/dist/file.js", &multi));
+        assert!(is_excluded_directory_path(
+            "root/packages/dist/file.js",
+            &multi
+        ));
+        assert!(!is_excluded_directory_path("dist/file.js", &multi));
+
+        let dotfile_dir = vec!["./.next".to_string()];
+        assert!(is_excluded_directory_path(".next/server.js", &dotfile_dir));
+        assert!(is_excluded_directory_path(
+            "apps/web/.next/server.js",
+            &dotfile_dir
+        ));
+        assert!(!is_excluded_directory_path("next/server.js", &dotfile_dir));
+
+        let parent_dir = vec!["../dist".to_string()];
+        assert!(is_excluded_directory_path("../dist/file.js", &parent_dir));
+        assert!(!is_excluded_directory_path("dist/file.js", &parent_dir));
+
+        let current_only = vec![".".to_string(), "./".to_string()];
+        assert!(!is_excluded_directory_path(
+            "any/path/file.js",
+            &current_only
+        ));
+    }
 }
