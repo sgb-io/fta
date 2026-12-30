@@ -20,7 +20,7 @@ mod tests {
         let expected_output = r#"
             {
                 "cyclo": 1,
-                "fta_score": 7.93434892327484,
+                "fta_score": 14.501006423316426,
                 "line_count": 5,
                 "halstead_metrics": {
                     "bugs": 0.025903078026987644,

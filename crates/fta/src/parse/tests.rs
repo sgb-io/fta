@@ -68,6 +68,16 @@ mod tests {
     }
 
     #[test]
+    fn it_does_not_underflow_when_there_are_more_comments_than_lines() {
+        let ts_code = "f(/* a */ /* b */ /* c */ 1);";
+
+        let (parsed_module, line_count) = parse_module(ts_code, true, false);
+
+        assert!(parsed_module.is_ok(), "Failed to parse TypeScript code");
+        assert_eq!(line_count, 0, "Incorrect line count");
+    }
+
+    #[test]
     fn it_parses_decorators() {
         let ts_code = r#"
             import { IsNumber, IsOptional } from 'class-validator';

@@ -28,29 +28,32 @@ pub fn analyze_file(module: &Module, line_count: usize) -> (usize, HalsteadMetri
     let cyclo = cyclo::cyclomatic_complexity(module);
     let halstead_metrics = halstead::analyze_module(module);
 
-    let line_count_float = line_count as f64;
+    let fta_score = calculate_fta_score(halstead_metrics.vocabulary_size, cyclo, line_count);
+
+    (cyclo, halstead_metrics, fta_score)
+}
+
+/// Combines the individual metrics into a single score, where lower is better.
+///
+/// Increasing any one input while the others stay the same must never lower the score.
+fn calculate_fta_score(vocabulary_size: usize, cyclo: usize, line_count: usize) -> f64 {
+    // Scales the line count to keep scores in their established range, so that the
+    // assessment thresholds remain meaningful. Chosen so that the typical file with a
+    // cyclomatic complexity of 3 or more scores about the same as it did when the line
+    // count was divided by `ln(cyclo)`, based on a sample of open source packages.
+    const LINE_COUNT_DIVISOR: f64 = 2.5;
+
+    let vocab_float = vocabulary_size as f64;
     let cyclo_float = cyclo as f64;
-    let vocab_float = halstead_metrics.vocabulary_size as f64;
-
-    const MINIMUM_CYCLO: f64 = 1.0;
-
-    let factor = if cyclo_float.ln() < MINIMUM_CYCLO {
-        MINIMUM_CYCLO
-    } else {
-        line_count_float / cyclo_float.ln()
-    };
+    let factor = line_count as f64 / LINE_COUNT_DIVISOR;
 
     // Normalization formula based on original research
     // Originates from codehawk-cli
     let absolute_fta_score =
         171.0 - 5.2 * vocab_float.ln() - 0.23 * cyclo_float - 16.2 * factor.ln();
-    let mut fta_score = 100.0 - ((absolute_fta_score * 100.0) / 171.0);
+    let fta_score = 100.0 - ((absolute_fta_score * 100.0) / 171.0);
 
-    if fta_score < 0.0 {
-        fta_score = 0.0;
-    }
-
-    (cyclo, halstead_metrics, fta_score)
+    fta_score.max(0.0)
 }
 
 fn analyze_parsed_code(file_name: String, module: Module, line_count: usize) -> FileData {
@@ -228,6 +231,69 @@ mod tests {
     use super::*;
     use ignore::WalkBuilder;
     use std::fs;
+
+    fn analyze_source(source: &str) -> (usize, HalsteadMetrics, f64) {
+        let (module, line_count) = parse::parse_module(source, false, false);
+        analyze_file(&module.unwrap(), line_count)
+    }
+
+    #[test]
+    fn adding_a_branch_does_not_improve_the_score() {
+        // Reproduction from https://github.com/sgb-io/fta/issues/342
+        let fewer = r#"export function label(value: number) {
+  let result = "pending";
+  if (value > 0) result = "positive";
+  if (value < 0) result = "negative";
+  result = "zero";
+  return result;
+}"#;
+        let more = fewer.replace(
+            "  result = \"zero\"",
+            "  if (value === 0) result = \"zero\"",
+        );
+
+        let (fewer_cyclo, _, fewer_score) = analyze_source(fewer);
+        let (more_cyclo, _, more_score) = analyze_source(&more);
+
+        assert_eq!((fewer_cyclo, more_cyclo), (3, 4));
+        assert!(more_score > fewer_score);
+    }
+
+    #[test]
+    fn score_never_improves_when_a_single_metric_increases() {
+        for line_count in [5, 20, 100, 1000] {
+            for cyclo in 1..=150 {
+                for vocabulary_size in [5, 50, 500] {
+                    let score = calculate_fta_score(vocabulary_size, cyclo, line_count);
+
+                    assert!(calculate_fta_score(vocabulary_size + 1, cyclo, line_count) >= score);
+                    assert!(calculate_fta_score(vocabulary_size, cyclo + 1, line_count) >= score);
+                    assert!(calculate_fta_score(vocabulary_size, cyclo, line_count + 1) >= score);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn score_does_not_jump_between_low_cyclomatic_complexities() {
+        for cyclo in 1..=4 {
+            let increase =
+                calculate_fta_score(50, cyclo + 1, 300) - calculate_fta_score(50, cyclo, 300);
+            assert!(increase > 0.0 && increase < 1.0);
+        }
+    }
+
+    #[test]
+    fn line_count_affects_the_score_of_files_without_branches() {
+        assert!(calculate_fta_score(50, 1, 300) > calculate_fta_score(50, 1, 30));
+    }
+
+    #[test]
+    fn score_is_zero_when_there_is_nothing_to_measure() {
+        assert_eq!(calculate_fta_score(0, 1, 0), 0.0);
+        assert_eq!(calculate_fta_score(0, 1, 10), 0.0);
+        assert_eq!(calculate_fta_score(10, 1, 0), 0.0);
+    }
 
     fn sample_file(file_name: &str, line_count: usize) -> FileData {
         FileData {
