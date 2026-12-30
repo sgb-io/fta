@@ -20,7 +20,7 @@ pub fn displayed_findings<'a>(
 ) -> &'a [FileData] {
     match format {
         "table" => &file_data_list[..file_data_list.len().min(output_limit)],
-        "json" | "csv" => file_data_list,
+        "json" | "csv" | "badge" => file_data_list,
         _ => &[],
     }
 }

@@ -181,3 +181,62 @@ fn badge_score_cap_breach_exits_nonzero_with_empty_stdout() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("beyond the score cap"), "{stderr}");
 }
+
+#[test]
+fn badge_preserves_file_warnings_and_respects_suppress_warnings() {
+    let project = tempfile::tempdir().unwrap();
+    // Valid JSX inside a .ts file (10 lines): triggers language fallback warning
+    // and survives the default --exclude-under 6 threshold.
+    fs::write(
+        project.path().join("jsx_in_ts.ts"),
+        "export function render() {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  const d = 4;\n  const e = 5;\n  const f = 6;\n  const g = 7;\n  return <div>{a + b + c + d + e + f + g}</div>;\n}\n",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(project.path())
+        .args(["--format", "badge", "--output-limit", "0"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stdout.trim().starts_with("<svg "), "{stdout}");
+    assert!(
+        stderr.contains("jsx_in_ts.ts") && stderr.contains("was interpreted as"),
+        "expected language fallback warning on stderr in badge mode, got:\n{stderr}"
+    );
+
+    let json_output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(project.path())
+        .args([
+            "--format",
+            "badge",
+            "--badge-format",
+            "json",
+            "--output-limit",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(json_output.status.success());
+    let badge: serde_json::Value = serde_json::from_slice(&json_output.stdout).unwrap();
+    assert_eq!(badge["schemaVersion"], 1);
+    let json_stderr = String::from_utf8(json_output.stderr).unwrap();
+    assert!(
+        json_stderr.contains("jsx_in_ts.ts") && json_stderr.contains("was interpreted as"),
+        "expected language fallback warning on stderr in badge json mode, got:\n{json_stderr}"
+    );
+
+    let suppressed = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(project.path())
+        .args(["--format", "badge", "--suppress-warnings"])
+        .output()
+        .unwrap();
+    assert!(suppressed.status.success());
+    let suppressed_stderr = String::from_utf8(suppressed.stderr).unwrap();
+    assert!(
+        !suppressed_stderr.contains("jsx_in_ts.ts"),
+        "expected --suppress-warnings to silence warning, got:\n{suppressed_stderr}"
+    );
+}
