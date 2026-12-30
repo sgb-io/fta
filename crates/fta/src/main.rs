@@ -1,9 +1,11 @@
 use clap::Parser;
-use fta::analyze_with_count;
+use fta::analyze_with_warnings;
 use fta::config::read_config;
+use fta::emit_warnings;
+use fta::exit_for_score_cap_breach;
 
 #[cfg(feature = "use_output")]
-use fta::output::generate_output_with_count;
+use fta::output::{displayed_findings, generate_output_with_count};
 #[cfg(feature = "use_output")]
 use std::time::Instant;
 
@@ -56,6 +58,9 @@ struct Cli {
         help = "Minimum number of lines of code for files to be included in output (default: 6)"
     )]
     exclude_under: Option<usize>,
+
+    #[arg(long, help = "Suppress all warning output")]
+    suppress_warnings: bool,
 }
 
 pub fn main() {
@@ -94,17 +99,28 @@ pub fn main() {
         config.exclude_under = value;
     }
 
-    let analysis = analyze_with_count(&cli.project, &config);
+    let analysis = analyze_with_warnings(&cli.project, &config);
+
+    if let Some(breach) = &analysis.score_cap_breach {
+        emit_warnings(&analysis, &analysis.findings, cli.suppress_warnings);
+        exit_for_score_cap_breach(breach);
+    }
 
     #[cfg(feature = "use_output")]
     {
-        let (mut findings, analyzed_count) = analysis;
-        findings.sort_unstable_by(|a, b| b.fta_score.partial_cmp(&a.fta_score).unwrap());
+        let mut analysis = analysis;
+        analysis
+            .findings
+            .sort_unstable_by(|a, b| b.fta_score.partial_cmp(&a.fta_score).unwrap());
+
+        let format = if cli.json { "json" } else { &cli.format };
+        let displayed = displayed_findings(&analysis.findings, format, config.output_limit);
+        emit_warnings(&analysis, displayed, cli.suppress_warnings);
 
         let output = generate_output_with_count(
-            &findings,
-            analyzed_count,
-            if cli.json { "json" } else { &cli.format },
+            &analysis.findings,
+            analysis.analyzed_count,
+            format,
             start.elapsed().as_secs_f64(),
             config.output_limit,
         );
@@ -113,5 +129,5 @@ pub fn main() {
     }
 
     #[cfg(not(feature = "use_output"))]
-    drop(analysis);
+    emit_warnings(&analysis, &[], cli.suppress_warnings);
 }
