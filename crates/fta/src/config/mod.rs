@@ -34,39 +34,6 @@ fn resolve_extensions(
     extensions
 }
 
-impl From<FtaConfigOptional> for FtaConfigResolved {
-    fn from(opt_config: FtaConfigOptional) -> Self {
-        let default_config = get_default_config();
-        let include_default_extensions = opt_config
-            .include_default_extensions
-            .unwrap_or(default_config.include_default_extensions);
-        FtaConfigResolved {
-            extensions: resolve_extensions(
-                default_config.extensions,
-                opt_config.extensions,
-                include_default_extensions,
-            ),
-            include_default_extensions,
-            exclude_filenames: opt_config
-                .exclude_filenames
-                .unwrap_or(default_config.exclude_filenames),
-            exclude_directories: opt_config
-                .exclude_directories
-                .unwrap_or(default_config.exclude_directories),
-            output_limit: opt_config
-                .output_limit
-                .unwrap_or(default_config.output_limit),
-            score_cap: opt_config.score_cap.unwrap_or(default_config.score_cap),
-            include_comments: opt_config
-                .include_comments
-                .unwrap_or(default_config.include_comments),
-            exclude_under: opt_config
-                .exclude_under
-                .unwrap_or(default_config.exclude_under),
-        }
-    }
-}
-
 pub fn get_default_config() -> FtaConfigResolved {
     let default_config = FtaConfigResolved {
         extensions: vec![
@@ -99,14 +66,22 @@ pub fn read_config(
     config_path: String,
     path_specified_by_user: bool,
 ) -> Result<FtaConfigResolved, ConfigError> {
-    let default_config = get_default_config();
+    read_config_with_default_extensions(config_path, path_specified_by_user, None)
+}
+
+pub fn read_config_with_default_extensions(
+    config_path: String,
+    path_specified_by_user: bool,
+    include_default_extensions_override: Option<bool>,
+) -> Result<FtaConfigResolved, ConfigError> {
+    let mut default_config = get_default_config();
     if Path::new(&config_path).exists() {
         let mut file = File::open(config_path).unwrap();
         let mut content = String::new();
         file.read_to_string(&mut content).unwrap();
         let provided_config: FtaConfigOptional = serde_json::from_str(&content).unwrap_or_default();
-        let include_default_extensions = provided_config
-            .include_default_extensions
+        let include_default_extensions = include_default_extensions_override
+            .or(provided_config.include_default_extensions)
             .unwrap_or(default_config.include_default_extensions);
 
         // For exclude_filenames and exclude_directories, user-provided values are added to the
@@ -148,6 +123,12 @@ pub fn read_config(
     }
 
     if !path_specified_by_user {
+        if let Some(include_default_extensions) = include_default_extensions_override {
+            default_config.include_default_extensions = include_default_extensions;
+            if !include_default_extensions {
+                default_config.extensions.clear();
+            }
+        }
         return Result::Ok(default_config);
     }
 

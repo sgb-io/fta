@@ -349,3 +349,72 @@ fn cli_include_default_extensions_false_excludes_defaults_and_applies_to_cli_fla
     let cli_only_names = run_fta_json(project.path(), &["--extensions", ".ts"]);
     assert_eq!(cli_only_names, vec!["source.ts"]);
 }
+
+#[test]
+fn cli_include_default_extensions_flag_overrides_defaults_without_fta_json() {
+    let project = tempfile::tempdir().unwrap();
+    write_sample_ts(&project.path().join("source.ts"));
+    write_sample_ts(&project.path().join("extra.mts"));
+    fs::write(
+        project.path().join("compiled.js"),
+        [
+            "export function sample(x) {",
+            "  const a = x + 1;",
+            "  const b = a * 2;",
+            "  const c = b - 3;",
+            "  const d = c + 4;",
+            "  const e = d * 5;",
+            "  return e;",
+            "}",
+            "",
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+
+    // No fta.json: --include-default-extensions false --extensions .ts skips .js and .mts.
+    let names = run_fta_json(
+        project.path(),
+        &[
+            "--include-default-extensions",
+            "false",
+            "--extensions",
+            ".ts",
+        ],
+    );
+    assert_eq!(names, vec!["source.ts"]);
+
+    // No fta.json: --include-default-extensions false without --extensions fails cleanly.
+    let output = Command::new(env!("CARGO_BIN_EXE_fta"))
+        .arg(project.path())
+        .args(["--include-default-extensions", "false"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("No file extensions configured")
+            && stderr.contains("--include-default-extensions")
+            && !stderr.contains("panicked"),
+        "unexpected stderr: {stderr}"
+    );
+
+    // fta.json with extensions only: CLI --include-default-extensions false skips defaults.
+    fs::write(
+        project.path().join("fta.json"),
+        r#"{ "extensions": [".mts"] }"#,
+    )
+    .unwrap();
+    let json_only_override =
+        run_fta_json(project.path(), &["--include-default-extensions", "false"]);
+    assert_eq!(json_only_override, vec!["extra.mts"]);
+
+    // fta.json with include_default_extensions: false: CLI --include-default-extensions true re-enables defaults.
+    fs::write(
+        project.path().join("fta.json"),
+        r#"{ "include_default_extensions": false, "extensions": [".mts"] }"#,
+    )
+    .unwrap();
+    let reenabled = run_fta_json(project.path(), &["--include-default-extensions", "true"]);
+    assert_eq!(reenabled, vec!["compiled.js", "extra.mts", "source.ts"]);
+}

@@ -261,32 +261,44 @@ mod tests {
     }
 
     #[test]
-    fn test_from_optional_config_respects_include_default_extensions() {
-        use crate::structs::{FtaConfigOptional, FtaConfigResolved};
+    fn test_read_config_with_default_extensions_override() {
+        use crate::config::read_config_with_default_extensions;
 
-        let with_defaults = FtaConfigResolved::from(FtaConfigOptional {
-            extensions: Some(vec![".mts".to_string()]),
-            ..Default::default()
-        });
-        assert!(with_defaults.include_default_extensions);
+        let omit_flag_json = r#"
+    {
+        "extensions": [".mts"]
+    }
+    "#;
+        let temp_file = create_temp_file(omit_flag_json);
+        let path = temp_file.path().to_str().unwrap();
+        let config =
+            read_config_with_default_extensions(path.to_string(), false, Some(false)).unwrap();
+        assert!(!config.include_default_extensions);
+        assert_eq!(config.extensions, vec![".mts".to_string()]);
+
+        let disabled_json = r#"
+    {
+        "include_default_extensions": false,
+        "extensions": [".mts"]
+    }
+    "#;
+        let temp_file = create_temp_file(disabled_json);
+        let path = temp_file.path().to_str().unwrap();
+        let config =
+            read_config_with_default_extensions(path.to_string(), false, Some(true)).unwrap();
+        assert!(config.include_default_extensions);
         assert_eq!(
-            with_defaults.extensions,
+            config.extensions,
             vec![".js", ".jsx", ".ts", ".tsx", ".mts"]
         );
 
-        let without_defaults = FtaConfigResolved::from(FtaConfigOptional {
-            include_default_extensions: Some(false),
-            extensions: Some(vec![".ts".to_string()]),
-            ..Default::default()
-        });
-        assert!(!without_defaults.include_default_extensions);
-        assert_eq!(without_defaults.extensions, vec![".ts"]);
-
-        let disabled_empty = FtaConfigResolved::from(FtaConfigOptional {
-            include_default_extensions: Some(false),
-            ..Default::default()
-        });
-        assert!(!disabled_empty.include_default_extensions);
-        assert!(disabled_empty.extensions.is_empty());
+        let missing_config = read_config_with_default_extensions(
+            "nonexistent_file.json".to_string(),
+            false,
+            Some(false),
+        )
+        .unwrap();
+        assert!(!missing_config.include_default_extensions);
+        assert!(missing_config.extensions.is_empty());
     }
 }

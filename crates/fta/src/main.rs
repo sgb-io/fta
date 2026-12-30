@@ -1,6 +1,6 @@
 use clap::Parser;
 use fta::analyze_with_warnings;
-use fta::config::{get_default_config, read_config};
+use fta::config::{get_default_config, read_config_with_default_extensions};
 use fta::emit_warnings;
 use fta::exit_for_score_cap_breach;
 use globset::Glob;
@@ -65,9 +65,15 @@ struct Cli {
 
     #[arg(
         long,
-        help = "File extensions to analyze. Replaces the fta.json list; built-in defaults still apply unless include_default_extensions is false in fta.json (repeat flag to pass multiple)"
+        help = "File extensions to analyze. Replaces the fta.json list; built-in defaults still apply unless include_default_extensions is false in fta.json or --include-default-extensions false is passed (repeat flag to pass multiple)"
     )]
     extensions: Option<Vec<String>>,
+
+    #[arg(
+        long,
+        help = "Whether to include built-in default file extensions (.js, .jsx, .ts, .tsx) (default: true)"
+    )]
+    include_default_extensions: Option<bool>,
 
     #[arg(
         long,
@@ -139,7 +145,7 @@ fn apply_list_overrides(
     };
     if final_extensions_empty {
         return Err(
-            "No file extensions configured: include_default_extensions is false, so provide at least one extension in fta.json or via --extensions."
+            "No file extensions configured: include_default_extensions is false (via fta.json or --include-default-extensions false), so provide at least one extension in fta.json or via --extensions."
                 .to_string(),
         );
     }
@@ -209,7 +215,11 @@ pub fn main() {
     };
 
     // Resolve the input config. Optionally adds fta.json values to the default config.
-    let mut config = match read_config(config_path, path_specified_by_user) {
+    let mut config = match read_config_with_default_extensions(
+        config_path,
+        path_specified_by_user,
+        cli.include_default_extensions,
+    ) {
         Ok(config) => config,
         Err(err) => {
             eprintln!("{}", err);
