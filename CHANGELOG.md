@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.3.0
+
+- Added the `--extensions`, `--exclude-filenames` and `--exclude-directories` CLI options. Each can be repeated, and overrides the matching list in `fta.json` ([#367](https://github.com/sgb-io/fta/pull/367))
+- Added the `--suppress-warnings` CLI option. By default, language warnings are now only shown for files that appear in the output ([#366](https://github.com/sgb-io/fta/pull/366))
+- Fix: adding a branch no longer improves a file's FTA score, and line count now affects the score of files with a cyclomatic complexity below 3 ([#368](https://github.com/sgb-io/fta/pull/368))
+- Fix: line count no longer underflows for files with more comments than lines ([#368](https://github.com/sgb-io/fta/pull/368))
+- Upgraded various internal Rust dependencies ([#363](https://github.com/sgb-io/fta/pull/363))
+
+**[Potentially Breaking Changes]**
+
+Some scores may change in v3.3.0 due to the scoring improvements made in PR [#368](https://github.com/sgb-io/fta/pull/368)
+
 ## v3.2.0
 
 - The table footer now shows how many files are displayed out of the total analyzed, e.g. `Showing 15 of 17 files analyzed`, when some are hidden by `--exclude-under` or `--output-limit` ([#348](https://github.com/sgb-io/fta/pull/348))
