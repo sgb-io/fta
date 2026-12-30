@@ -18,11 +18,35 @@ impl fmt::Display for ConfigError {
     }
 }
 
+fn resolve_extensions(
+    default_extensions: Vec<String>,
+    provided_extensions: Option<Vec<String>>,
+    include_default_extensions: bool,
+) -> Vec<String> {
+    let mut extensions = if include_default_extensions {
+        default_extensions
+    } else {
+        Vec::new()
+    };
+    if let Some(mut provided) = provided_extensions {
+        extensions.append(&mut provided);
+    }
+    extensions
+}
+
 impl From<FtaConfigOptional> for FtaConfigResolved {
     fn from(opt_config: FtaConfigOptional) -> Self {
         let default_config = get_default_config();
+        let include_default_extensions = opt_config
+            .include_default_extensions
+            .unwrap_or(default_config.include_default_extensions);
         FtaConfigResolved {
-            extensions: opt_config.extensions.unwrap_or(default_config.extensions),
+            extensions: resolve_extensions(
+                default_config.extensions,
+                opt_config.extensions,
+                include_default_extensions,
+            ),
+            include_default_extensions,
             exclude_filenames: opt_config
                 .exclude_filenames
                 .unwrap_or(default_config.exclude_filenames),
@@ -51,6 +75,7 @@ pub fn get_default_config() -> FtaConfigResolved {
             ".ts".to_string(),
             ".tsx".to_string(),
         ],
+        include_default_extensions: true,
         exclude_filenames: vec![
             ".d.ts".to_string(),
             ".min.js".to_string(),
@@ -80,17 +105,19 @@ pub fn read_config(
         let mut content = String::new();
         file.read_to_string(&mut content).unwrap();
         let provided_config: FtaConfigOptional = serde_json::from_str(&content).unwrap_or_default();
+        let include_default_extensions = provided_config
+            .include_default_extensions
+            .unwrap_or(default_config.include_default_extensions);
 
-        // For extensions, filenames and exclude_directories,
-        // user-provided values are added to the defaults.
+        // For exclude_filenames and exclude_directories, user-provided values are added to the
+        // defaults. For extensions, defaults are included unless include_default_extensions is false.
         return Result::Ok(FtaConfigResolved {
-            extensions: {
-                let mut extensions = default_config.extensions;
-                if let Some(mut provided) = provided_config.extensions {
-                    extensions.append(&mut provided);
-                }
-                extensions
-            },
+            extensions: resolve_extensions(
+                default_config.extensions,
+                provided_config.extensions,
+                include_default_extensions,
+            ),
+            include_default_extensions,
             exclude_filenames: {
                 let mut exclude_filenames = default_config.exclude_filenames;
                 if let Some(mut provided) = provided_config.exclude_filenames {

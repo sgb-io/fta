@@ -198,4 +198,95 @@ mod tests {
 
         assert!(config.is_err(), "Expected error, got {:?}", config);
     }
+
+    #[test]
+    fn test_read_config_excludes_default_extensions_when_disabled() {
+        let json = r#"
+    {
+        "include_default_extensions": false,
+        "extensions": [".ts", ".tsx"]
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(!config.include_default_extensions);
+        assert_eq!(
+            config.extensions,
+            vec![".ts".to_string(), ".tsx".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_read_config_excludes_default_extensions_with_no_extensions_returns_empty() {
+        let json = r#"
+    {
+        "include_default_extensions": false
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(!config.include_default_extensions);
+        assert!(config.extensions.is_empty());
+    }
+
+    #[test]
+    fn test_read_config_defaults_include_default_extensions_to_true() {
+        let json = r#"
+    {
+        "extensions": [".mts"]
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(config.include_default_extensions);
+        assert_eq!(
+            config.extensions,
+            vec![
+                ".js".to_string(),
+                ".jsx".to_string(),
+                ".ts".to_string(),
+                ".tsx".to_string(),
+                ".mts".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_from_optional_config_respects_include_default_extensions() {
+        use crate::structs::{FtaConfigOptional, FtaConfigResolved};
+
+        let with_defaults = FtaConfigResolved::from(FtaConfigOptional {
+            extensions: Some(vec![".mts".to_string()]),
+            ..Default::default()
+        });
+        assert!(with_defaults.include_default_extensions);
+        assert_eq!(
+            with_defaults.extensions,
+            vec![".js", ".jsx", ".ts", ".tsx", ".mts"]
+        );
+
+        let without_defaults = FtaConfigResolved::from(FtaConfigOptional {
+            include_default_extensions: Some(false),
+            extensions: Some(vec![".ts".to_string()]),
+            ..Default::default()
+        });
+        assert!(!without_defaults.include_default_extensions);
+        assert_eq!(without_defaults.extensions, vec![".ts"]);
+
+        let disabled_empty = FtaConfigResolved::from(FtaConfigOptional {
+            include_default_extensions: Some(false),
+            ..Default::default()
+        });
+        assert!(!disabled_empty.include_default_extensions);
+        assert!(disabled_empty.extensions.is_empty());
+    }
 }
