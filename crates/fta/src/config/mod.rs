@@ -76,10 +76,13 @@ pub fn read_config_with_default_extensions(
 ) -> Result<FtaConfigResolved, ConfigError> {
     let mut default_config = get_default_config();
     if Path::new(&config_path).exists() {
-        let mut file = File::open(config_path).unwrap();
+        let mut file = File::open(&config_path).unwrap();
         let mut content = String::new();
         file.read_to_string(&mut content).unwrap();
-        let provided_config: FtaConfigOptional = serde_json::from_str(&content).unwrap_or_default();
+        let provided_config: FtaConfigOptional =
+            serde_json::from_str(&content).map_err(|err| ConfigError {
+                message: format!("Failed to parse config file at {}: {}", config_path, err),
+            })?;
         let include_default_extensions = include_default_extensions_override
             .or(provided_config.include_default_extensions)
             .unwrap_or(default_config.include_default_extensions);
