@@ -198,4 +198,107 @@ mod tests {
 
         assert!(config.is_err(), "Expected error, got {:?}", config);
     }
+
+    #[test]
+    fn test_read_config_excludes_default_extensions_when_disabled() {
+        let json = r#"
+    {
+        "include_default_extensions": false,
+        "extensions": [".ts", ".tsx"]
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(!config.include_default_extensions);
+        assert_eq!(
+            config.extensions,
+            vec![".ts".to_string(), ".tsx".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_read_config_excludes_default_extensions_with_no_extensions_returns_empty() {
+        let json = r#"
+    {
+        "include_default_extensions": false
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(!config.include_default_extensions);
+        assert!(config.extensions.is_empty());
+    }
+
+    #[test]
+    fn test_read_config_defaults_include_default_extensions_to_true() {
+        let json = r#"
+    {
+        "extensions": [".mts"]
+    }
+    "#;
+
+        let temp_file = create_temp_file(json);
+        let path = temp_file.path().to_str().unwrap();
+        let config = read_config(path.to_string(), false).unwrap();
+
+        assert!(config.include_default_extensions);
+        assert_eq!(
+            config.extensions,
+            vec![
+                ".js".to_string(),
+                ".jsx".to_string(),
+                ".ts".to_string(),
+                ".tsx".to_string(),
+                ".mts".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_read_config_with_default_extensions_override() {
+        use crate::config::read_config_with_default_extensions;
+
+        let omit_flag_json = r#"
+    {
+        "extensions": [".mts"]
+    }
+    "#;
+        let temp_file = create_temp_file(omit_flag_json);
+        let path = temp_file.path().to_str().unwrap();
+        let config =
+            read_config_with_default_extensions(path.to_string(), false, Some(false)).unwrap();
+        assert!(!config.include_default_extensions);
+        assert_eq!(config.extensions, vec![".mts".to_string()]);
+
+        let disabled_json = r#"
+    {
+        "include_default_extensions": false,
+        "extensions": [".mts"]
+    }
+    "#;
+        let temp_file = create_temp_file(disabled_json);
+        let path = temp_file.path().to_str().unwrap();
+        let config =
+            read_config_with_default_extensions(path.to_string(), false, Some(true)).unwrap();
+        assert!(config.include_default_extensions);
+        assert_eq!(
+            config.extensions,
+            vec![".js", ".jsx", ".ts", ".tsx", ".mts"]
+        );
+
+        let missing_config = read_config_with_default_extensions(
+            "nonexistent_file.json".to_string(),
+            false,
+            Some(false),
+        )
+        .unwrap();
+        assert!(!missing_config.include_default_extensions);
+        assert!(missing_config.extensions.is_empty());
+    }
 }

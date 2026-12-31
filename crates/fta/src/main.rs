@@ -1,6 +1,6 @@
 use clap::Parser;
 use fta::analyze_with_warnings;
-use fta::config::{get_default_config, read_config};
+use fta::config::{get_default_config, read_config_with_default_extensions};
 use fta::emit_warnings;
 use fta::exit_for_score_cap_breach;
 use globset::Glob;
@@ -65,9 +65,15 @@ struct Cli {
 
     #[arg(
         long,
-        help = "File extensions to analyze. Replaces the fta.json list; built-in defaults still apply (repeat flag to pass multiple)"
+        help = "File extensions to analyze. Replaces the fta.json list; built-in defaults still apply unless include_default_extensions is false in fta.json or --include-default-extensions false is passed (repeat flag to pass multiple)"
     )]
     extensions: Option<Vec<String>>,
+
+    #[arg(
+        long,
+        help = "Whether to include built-in default file extensions (.js, .jsx, .ts, .tsx) (default: true)"
+    )]
+    include_default_extensions: Option<bool>,
 
     #[arg(
         long,
@@ -119,6 +125,7 @@ fn validate_filename_glob(pattern: &str) -> Result<(), String> {
 
 fn apply_list_overrides(
     extensions: &mut Vec<String>,
+    include_default_extensions: bool,
     exclude_filenames: &mut Vec<String>,
     exclude_directories: &mut Vec<String>,
     cli_extensions: Option<Vec<String>>,
@@ -129,6 +136,18 @@ fn apply_list_overrides(
         for ext in values {
             validate_extension(ext)?;
         }
+    }
+
+    let final_extensions_empty = if let Some(ref values) = cli_extensions {
+        !include_default_extensions && values.is_empty()
+    } else {
+        !include_default_extensions && extensions.is_empty()
+    };
+    if final_extensions_empty {
+        return Err(
+            "No file extensions configured: include_default_extensions is false (via fta.json or --include-default-extensions false), so provide at least one extension in fta.json or via --extensions."
+                .to_string(),
+        );
     }
 
     let defaults = get_default_config();
@@ -161,8 +180,12 @@ fn apply_list_overrides(
     }
 
     if let Some(values) = cli_extensions {
-        *extensions = defaults.extensions;
-        extensions.extend(values);
+        if include_default_extensions {
+            *extensions = defaults.extensions;
+            extensions.extend(values);
+        } else {
+            *extensions = values;
+        }
     }
 
     if let Some(values) = cli_exclude_filenames {
@@ -192,7 +215,11 @@ pub fn main() {
     };
 
     // Resolve the input config. Optionally adds fta.json values to the default config.
-    let mut config = match read_config(config_path, path_specified_by_user) {
+    let mut config = match read_config_with_default_extensions(
+        config_path,
+        path_specified_by_user,
+        cli.include_default_extensions,
+    ) {
         Ok(config) => config,
         Err(err) => {
             eprintln!("{}", err);
@@ -215,6 +242,7 @@ pub fn main() {
     }
     if let Err(err) = apply_list_overrides(
         &mut config.extensions,
+        config.include_default_extensions,
         &mut config.exclude_filenames,
         &mut config.exclude_directories,
         cli.extensions,
@@ -270,6 +298,7 @@ mod tests {
 
         apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             Some(vec![".mjs".to_string(), ".cjs".to_string()]),
@@ -297,6 +326,7 @@ mod tests {
 
         apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             None,
@@ -320,6 +350,7 @@ mod tests {
 
         assert!(apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             Some(vec!["".to_string()]),
@@ -330,6 +361,7 @@ mod tests {
 
         assert!(apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             Some(vec!["   ".to_string()]),
@@ -340,6 +372,7 @@ mod tests {
 
         assert!(apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             None,
@@ -350,6 +383,7 @@ mod tests {
 
         assert!(apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             None,
@@ -367,6 +401,7 @@ mod tests {
 
         apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             Some(vec![".foo.ts".to_string()]),
@@ -390,6 +425,7 @@ mod tests {
         ] {
             let err = apply_list_overrides(
                 &mut extensions,
+                true,
                 &mut exclude_filenames,
                 &mut exclude_directories,
                 Some(vec![".valid.ts".to_string(), bad_ext.to_string()]),
@@ -416,6 +452,7 @@ mod tests {
         for bad_val in ["", "   "] {
             let err = apply_list_overrides(
                 &mut extensions,
+                true,
                 &mut exclude_filenames,
                 &mut exclude_directories,
                 Some(vec![".mjs".to_string()]),
@@ -433,6 +470,7 @@ mod tests {
 
             let err = apply_list_overrides(
                 &mut extensions,
+                true,
                 &mut exclude_filenames,
                 &mut exclude_directories,
                 Some(vec![".mjs".to_string()]),
@@ -458,6 +496,7 @@ mod tests {
 
         let err = apply_list_overrides(
             &mut extensions,
+            true,
             &mut exclude_filenames,
             &mut exclude_directories,
             Some(vec![".mjs".to_string()]),
@@ -473,5 +512,86 @@ mod tests {
         assert_eq!(extensions, vec![".ts", ".mts"]);
         assert_eq!(exclude_filenames, vec![".d.ts", "*.{test"]);
         assert_eq!(exclude_directories, vec!["json_dir"]);
+    }
+
+    #[test]
+    fn apply_list_overrides_replaces_extensions_without_defaults_when_disabled() {
+        let mut extensions = vec![".mts".to_string()];
+        let mut exclude_filenames = vec![".d.ts".to_string()];
+        let mut exclude_directories = vec!["/dist".to_string()];
+
+        apply_list_overrides(
+            &mut extensions,
+            false,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(vec![".ts".to_string()]),
+            None,
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(extensions, vec![".ts"]);
+        assert_eq!(exclude_filenames, vec![".d.ts"]);
+        assert_eq!(exclude_directories, vec!["/dist"]);
+    }
+
+    #[test]
+    fn apply_list_overrides_allows_cli_extensions_when_json_extensions_empty_and_defaults_disabled()
+    {
+        let mut extensions = Vec::new();
+        let mut exclude_filenames = vec![".d.ts".to_string()];
+        let mut exclude_directories = vec!["/dist".to_string()];
+
+        apply_list_overrides(
+            &mut extensions,
+            false,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(vec![".ts".to_string(), ".tsx".to_string()]),
+            None,
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(extensions, vec![".ts", ".tsx"]);
+    }
+
+    #[test]
+    fn apply_list_overrides_errors_when_defaults_disabled_and_no_extensions_configured() {
+        let mut extensions = Vec::new();
+        let mut exclude_filenames = vec![".d.ts".to_string()];
+        let mut exclude_directories = vec!["/dist".to_string()];
+
+        let err = apply_list_overrides(
+            &mut extensions,
+            false,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            None,
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("No file extensions configured")
+                && err.contains("include_default_extensions"),
+            "unexpected error: {err}"
+        );
+
+        let err = apply_list_overrides(
+            &mut extensions,
+            false,
+            &mut exclude_filenames,
+            &mut exclude_directories,
+            Some(Vec::new()),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("No file extensions configured"),
+            "unexpected error: {err}"
+        );
     }
 }

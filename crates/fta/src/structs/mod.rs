@@ -1,8 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct FtaConfigOptional {
     pub extensions: Option<Vec<String>>,
+    pub include_default_extensions: Option<bool>,
     pub exclude_filenames: Option<Vec<String>>,
     pub exclude_directories: Option<Vec<String>>,
     pub output_limit: Option<usize>,
@@ -14,6 +19,8 @@ pub struct FtaConfigOptional {
 #[derive(Debug, Deserialize, Default)]
 pub struct FtaConfigResolved {
     pub extensions: Vec<String>,
+    #[serde(default = "default_true")]
+    pub include_default_extensions: bool,
     pub exclude_filenames: Vec<String>,
     pub exclude_directories: Vec<String>,
     pub output_limit: usize,

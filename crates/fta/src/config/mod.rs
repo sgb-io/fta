@@ -18,29 +18,20 @@ impl fmt::Display for ConfigError {
     }
 }
 
-impl From<FtaConfigOptional> for FtaConfigResolved {
-    fn from(opt_config: FtaConfigOptional) -> Self {
-        let default_config = get_default_config();
-        FtaConfigResolved {
-            extensions: opt_config.extensions.unwrap_or(default_config.extensions),
-            exclude_filenames: opt_config
-                .exclude_filenames
-                .unwrap_or(default_config.exclude_filenames),
-            exclude_directories: opt_config
-                .exclude_directories
-                .unwrap_or(default_config.exclude_directories),
-            output_limit: opt_config
-                .output_limit
-                .unwrap_or(default_config.output_limit),
-            score_cap: opt_config.score_cap.unwrap_or(default_config.score_cap),
-            include_comments: opt_config
-                .include_comments
-                .unwrap_or(default_config.include_comments),
-            exclude_under: opt_config
-                .exclude_under
-                .unwrap_or(default_config.exclude_under),
-        }
+fn resolve_extensions(
+    default_extensions: Vec<String>,
+    provided_extensions: Option<Vec<String>>,
+    include_default_extensions: bool,
+) -> Vec<String> {
+    let mut extensions = if include_default_extensions {
+        default_extensions
+    } else {
+        Vec::new()
+    };
+    if let Some(mut provided) = provided_extensions {
+        extensions.append(&mut provided);
     }
+    extensions
 }
 
 pub fn get_default_config() -> FtaConfigResolved {
@@ -51,6 +42,7 @@ pub fn get_default_config() -> FtaConfigResolved {
             ".ts".to_string(),
             ".tsx".to_string(),
         ],
+        include_default_extensions: true,
         exclude_filenames: vec![
             ".d.ts".to_string(),
             ".min.js".to_string(),
@@ -74,23 +66,33 @@ pub fn read_config(
     config_path: String,
     path_specified_by_user: bool,
 ) -> Result<FtaConfigResolved, ConfigError> {
-    let default_config = get_default_config();
+    read_config_with_default_extensions(config_path, path_specified_by_user, None)
+}
+
+pub fn read_config_with_default_extensions(
+    config_path: String,
+    path_specified_by_user: bool,
+    include_default_extensions_override: Option<bool>,
+) -> Result<FtaConfigResolved, ConfigError> {
+    let mut default_config = get_default_config();
     if Path::new(&config_path).exists() {
         let mut file = File::open(config_path).unwrap();
         let mut content = String::new();
         file.read_to_string(&mut content).unwrap();
         let provided_config: FtaConfigOptional = serde_json::from_str(&content).unwrap_or_default();
+        let include_default_extensions = include_default_extensions_override
+            .or(provided_config.include_default_extensions)
+            .unwrap_or(default_config.include_default_extensions);
 
-        // For extensions, filenames and exclude_directories,
-        // user-provided values are added to the defaults.
+        // For exclude_filenames and exclude_directories, user-provided values are added to the
+        // defaults. For extensions, defaults are included unless include_default_extensions is false.
         return Result::Ok(FtaConfigResolved {
-            extensions: {
-                let mut extensions = default_config.extensions;
-                if let Some(mut provided) = provided_config.extensions {
-                    extensions.append(&mut provided);
-                }
-                extensions
-            },
+            extensions: resolve_extensions(
+                default_config.extensions,
+                provided_config.extensions,
+                include_default_extensions,
+            ),
+            include_default_extensions,
             exclude_filenames: {
                 let mut exclude_filenames = default_config.exclude_filenames;
                 if let Some(mut provided) = provided_config.exclude_filenames {
@@ -121,6 +123,12 @@ pub fn read_config(
     }
 
     if !path_specified_by_user {
+        if let Some(include_default_extensions) = include_default_extensions_override {
+            default_config.include_default_extensions = include_default_extensions;
+            if !include_default_extensions {
+                default_config.extensions.clear();
+            }
+        }
         return Result::Ok(default_config);
     }
 

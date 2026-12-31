@@ -107,6 +107,8 @@ For more information on using FTA, be sure to check out the [docs](https://ftapr
 
 Various configuration options are available, including the ability to cause CI to fail if a certain score threshold is breached. See the full Configuration options on the [docs](https://ftaproject.dev/docs/configuration).
 
+To replace the built-in default file extensions (`.js`, `.jsx`, `.ts`, `.tsx`), for example to exclude compiled `.js` files, set `"include_default_extensions": false` in `fta.json` (or pass `--include-default-extensions false`), and list the extensions you want in `"extensions"` or pass them with `--extensions`. Without that setting, your extensions are added to the defaults.
+
 ## Docs
 
 Read the full documentation on the [docs](https://ftaproject.dev).
