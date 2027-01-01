@@ -90,6 +90,21 @@ fn estimate_text_width(text: &str) -> usize {
     (raw.ceil() as usize) + 14
 }
 
+fn badge_id_suffix(label: &str, message: &str) -> String {
+    // Deterministic FNV-1a 64-bit hash so inlined SVGs with different metrics/values
+    // do not collide on linearGradient/clipPath IDs.
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in label
+        .bytes()
+        .chain(std::iter::once(0))
+        .chain(message.bytes())
+    {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
 pub fn render_badge_svg(label: &str, message: &str, hex_color: &str) -> String {
     let label_width = estimate_text_width(label);
     let message_width = estimate_text_width(message);
@@ -102,9 +117,12 @@ pub fn render_badge_svg(label: &str, message: &str, hex_color: &str) -> String {
     let escaped_message = xml_escape(message);
     let escaped_color = xml_escape(hex_color);
     let aria_label = format!("{escaped_label}: {escaped_message}");
+    let id_suffix = badge_id_suffix(label, message);
+    let grad_id = format!("s-{id_suffix}");
+    let clip_id = format!("r-{id_suffix}");
 
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="20" role="img" aria-label="{aria_label}"><title>{aria_label}</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="{total_width}" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="{label_width}" height="20" fill="#555"/><rect x="{label_width}" width="{message_width}" height="20" fill="{escaped_color}"/><rect width="{total_width}" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="{label_x}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">{escaped_label}</text><text x="{label_x}" y="140" transform="scale(.1)">{escaped_label}</text><text aria-hidden="true" x="{message_x}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">{escaped_message}</text><text x="{message_x}" y="140" transform="scale(.1)">{escaped_message}</text></g></svg>"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="20" role="img" aria-label="{aria_label}"><title>{aria_label}</title><linearGradient id="{grad_id}" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="{clip_id}"><rect width="{total_width}" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#{clip_id})"><rect width="{label_width}" height="20" fill="#555"/><rect x="{label_width}" width="{message_width}" height="20" fill="{escaped_color}"/><rect width="{total_width}" height="20" fill="url(#{grad_id})"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="{label_x}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">{escaped_label}</text><text x="{label_x}" y="140" transform="scale(.1)">{escaped_label}</text><text aria-hidden="true" x="{message_x}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">{escaped_message}</text><text x="{message_x}" y="140" transform="scale(.1)">{escaped_message}</text></g></svg>"##
     )
 }
 
@@ -135,7 +153,7 @@ pub fn generate_badge_output(
     let score = metric.compute(findings);
     let label = metric.label();
     let message = score
-        .map(|s| format!("{s:.1}"))
+        .map(|s| format!("{s:.2}"))
         .unwrap_or_else(|| "-".to_string());
     let (svg_hex, shields_name) = badge_colors(score);
 
@@ -276,15 +294,31 @@ mod tests {
         let avg_json = generate_badge_output(&findings, BadgeMetric::Average, BadgeFormat::Json);
         let parsed: serde_json::Value = serde_json::from_str(&avg_json).unwrap();
         assert_eq!(parsed["label"], "FTA score (average)");
-        assert_eq!(parsed["message"], "50.0");
+        assert_eq!(parsed["message"], "50.00");
         assert_eq!(parsed["color"], "brightgreen");
 
         let worst_svg = generate_badge_output(&findings, BadgeMetric::Worst, BadgeFormat::Svg);
-        assert!(worst_svg.contains("FTA score (worst): 65.0"));
+        assert!(worst_svg.contains("FTA score (worst): 65.00"));
         assert!(worst_svg.contains("#e05d44"));
 
         let median_svg = generate_badge_output(&findings, BadgeMetric::Median, BadgeFormat::Svg);
-        assert!(median_svg.contains("FTA score (median): 55.0"));
+        assert!(median_svg.contains("FTA score (median): 55.00"));
         assert!(median_svg.contains("#dfb317"));
+
+        let worst_id = badge_id_suffix(BadgeMetric::Worst.label(), "65.00");
+        let median_id = badge_id_suffix(BadgeMetric::Median.label(), "55.00");
+        assert_ne!(worst_id, median_id);
+        assert!(worst_svg.contains(&format!(r#"id="s-{worst_id}""#)));
+        assert!(worst_svg.contains(&format!(r#"id="r-{worst_id}""#)));
+        assert!(median_svg.contains(&format!(r#"id="s-{median_id}""#)));
+        assert!(median_svg.contains(&format!(r#"id="r-{median_id}""#)));
+
+        // At threshold boundaries, two decimals keep text and color consistent.
+        let slightly_over = vec![make_finding("edge.ts", 50.04)];
+        let edge_json =
+            generate_badge_output(&slightly_over, BadgeMetric::Worst, BadgeFormat::Json);
+        let edge_parsed: serde_json::Value = serde_json::from_str(&edge_json).unwrap();
+        assert_eq!(edge_parsed["message"], "50.04");
+        assert_eq!(edge_parsed["color"], "yellow");
     }
 }

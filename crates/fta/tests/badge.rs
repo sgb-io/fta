@@ -94,9 +94,9 @@ fn badge_metrics_and_json_format_match_json_analysis() {
     scores.sort_unstable_by(f64::total_cmp);
     assert_eq!(scores.len(), 3);
 
-    let worst = format!("{:.1}", scores[2]);
-    let average = format!("{:.1}", scores.iter().sum::<f64>() / scores.len() as f64);
-    let median = format!("{:.1}", scores[1]);
+    let worst = format!("{:.2}", scores[2]);
+    let average = format!("{:.2}", scores.iter().sum::<f64>() / scores.len() as f64);
+    let median = format!("{:.2}", scores[1]);
 
     for (metric, label, expected_msg) in [
         ("worst", "FTA score (worst)", &worst),

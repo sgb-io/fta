@@ -108,7 +108,19 @@ fta /path/to/project --format badge
 fta /path/to/project --format badge --badge-metric average --badge-format json
 ```
 
-Supported options: `--badge-format <svg|json>` (default: `svg`) and `--badge-metric <worst|average|median>` (default: `worst`). Colors follow FTA's score assessment thresholds (green `<= 50`, yellow `> 50` and `<= 60`, red `> 60`, grey `-` when no files match).
+To save and embed a badge in Markdown:
+
+```sh
+fta /path/to/project --format badge > badge.svg
+```
+
+```markdown
+![FTA score](badge.svg)
+```
+
+Supported options: `--badge-format <svg|json>` (default: `svg`) and `--badge-metric <worst|average|median>` (default: `worst`). Colors follow FTA's score assessment thresholds (green `<= 50`, yellow `> 50` and `<= 60`, red `> 60`, grey `-` when no files match), and scores are displayed with two decimal places to match the table output.
+
+Badge metrics cover the same files as the JSON and CSV output, so files below `--exclude-under` (default: 6 lines) are not counted. Use `--exclude-under 0` to include every file. If `--score-cap` is exceeded, FTA exits with status 1 and produces no badge output, so redirecting with `> badge.svg` leaves an empty file.
 
 For more information on using FTA, be sure to check out the [docs](https://ftaproject.dev).
 

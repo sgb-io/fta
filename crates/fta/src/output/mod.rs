@@ -98,13 +98,6 @@ pub fn generate_output_with_count(
             let elapsed = (elapsed * 10000.0).round() / 10000.0;
             output = format!("{table}\n{count} files analyzed in {elapsed}s.");
         }
-        "badge" => {
-            output = badge::generate_badge_output(
-                file_data_list,
-                badge::BadgeMetric::Worst,
-                badge::BadgeFormat::Svg,
-            );
-        }
         _ => output.push_str("No output format specified."),
     }
 
