@@ -349,4 +349,47 @@ mod tests {
             message
         );
     }
+
+    #[test]
+    fn test_read_config_with_empty_file_returns_error() {
+        let temp_file = create_temp_file("");
+        let path = temp_file.path().to_str().unwrap();
+
+        let err = read_config(path.to_string(), false).expect_err("Expected ConfigError");
+        let message = err.to_string();
+
+        assert!(
+            message.contains(path),
+            "Expected error message to include config path {:?}, got: {}",
+            path,
+            message
+        );
+        assert!(
+            message.contains("Failed to parse config file"),
+            "Expected parse failure context, got: {}",
+            message
+        );
+    }
+
+    #[test]
+    fn test_read_config_with_non_utf8_file_returns_error() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        temp_file.write_all(&[0xff, 0xfe, 0xfd]).unwrap();
+        let path = temp_file.path().to_str().unwrap();
+
+        let err = read_config(path.to_string(), false).expect_err("Expected ConfigError");
+        let message = err.to_string();
+
+        assert!(
+            message.contains(path),
+            "Expected error message to include config path {:?}, got: {}",
+            path,
+            message
+        );
+        assert!(
+            message.contains("Failed to read config file"),
+            "Expected read failure context, got: {}",
+            message
+        );
+    }
 }
