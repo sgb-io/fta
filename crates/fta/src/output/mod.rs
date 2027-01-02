@@ -1,6 +1,7 @@
 use crate::structs::FileData;
 use comfy_table::{presets::UTF8_FULL, Table};
 
+pub mod badge;
 mod tests;
 
 pub fn truncate_string(input: &str, max_length: usize) -> String {
@@ -19,7 +20,7 @@ pub fn displayed_findings<'a>(
 ) -> &'a [FileData] {
     match format {
         "table" => &file_data_list[..file_data_list.len().min(output_limit)],
-        "json" | "csv" => file_data_list,
+        "json" | "csv" | "badge" => file_data_list,
         _ => &[],
     }
 }

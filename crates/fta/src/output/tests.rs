@@ -273,6 +273,7 @@ mod tests {
         assert_eq!(displayed_findings(&data, "table", 10).len(), 3);
         assert_eq!(displayed_findings(&data, "json", 1).len(), 3);
         assert_eq!(displayed_findings(&data, "csv", 1).len(), 3);
+        assert_eq!(displayed_findings(&data, "badge", 1).len(), 3);
         assert!(displayed_findings(&data, "unspecified", 10).is_empty());
     }
 }
